@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: Tamshy",
+  "extensions": {
+    "colorMeta": {
+      "aquifer": { "role": "primary", "displayName": "Aquifer Ultramarine", "canonical": "oklch(0.42 0.16 263)" },
+      "loam": { "role": "secondary", "displayName": "Loam Ochre", "canonical": "oklch(0.84 0.12 86)" },
+      "clay": { "role": "secondary", "displayName": "Clay Green", "canonical": "oklch(0.74 0.085 150)" },
+      "isoline-violet": { "role": "tertiary", "displayName": "Isoline Violet", "canonical": "oklch(0.52 0.16 312)" },
+      "stamp-vermilion": { "role": "tertiary", "displayName": "Stamp Vermilion", "canonical": "oklch(0.55 0.19 30)" },
+      "map-paper": { "role": "neutral", "displayName": "Map Paper", "canonical": "oklch(0.965 0.012 220)" },
+      "ink": { "role": "neutral", "displayName": "Survey Ink", "canonical": "oklch(0.24 0.05 262)" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero and page titles; FLAR 80." },
+      "figure": { "displayName": "Figure", "purpose": "Risk score and particle count; FLAR 100, tabular." }
+    },
+    "shadows": [
+      { "name": "button", "value": "0 1px 0 var(--ink), 0 6px 14px -8px oklch(0.24 0.05 262 / 0.5)", "purpose": "Pressable buttons only." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Presses, menus, stamps." },
+      { "name": "plot", "value": "cubic-bezier(0.65, 0, 0.35, 1) 2.4s", "purpose": "Isolines plotting in once." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "900px" },
+      { "name": "phone", "value": "720px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action: start a well check.",
+      "html": "<button class=\"ds-btn\">Проверить колодец</button>",
+      "css": ".ds-btn{min-height:52px;padding:0 22px;border:2px solid oklch(0.32 0.13 265);border-radius:3px;background:oklch(0.42 0.16 263);color:oklch(0.97 0.015 230);font:680 1.02rem 'Commissioner Variable',system-ui,sans-serif;box-shadow:0 1px 0 oklch(0.24 0.05 262),0 6px 14px -8px oklch(0.24 0.05 262 / .5);transition:transform 140ms cubic-bezier(.23,1,.32,1)}.ds-btn:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Risk Stamp",
+      "kind": "custom",
+      "refersTo": "stamp-high",
+      "description": "Rubber-stamp verdict for a well.",
+      "html": "<span class=\"ds-stamp\">В лабораторию</span>",
+      "css": ".ds-stamp{display:inline-block;padding:6px 12px;border:2.5px solid oklch(0.55 0.19 30);outline:1px solid oklch(0.55 0.19 30);outline-offset:2px;color:oklch(0.55 0.19 30);font:800 .85rem 'Commissioner Variable',sans-serif;letter-spacing:.06em;text-transform:uppercase;transform:rotate(-3deg)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Survey Sheet",
+    "overview": "Groundwater mapped from sparse home soundings, drawn as a hydrogeological sheet: strata, isolines, stamps.",
+    "keyCharacteristics": ["Sections are strata", "Lithology hatching", "Tabular figures", "Stamped verdicts"],
+    "rules": [
+      { "name": "Strata own regions", "body": "Field colours fill whole sections.", "section": "colors" },
+      { "name": "Vermilion means risk", "body": "Stamp colour only for risk signals.", "section": "colors" }
+    ],
+    "dos": ["Label synthetic data", "Explain every score"],
+    "donts": ["Cream grounds", "Eyebrow labels", "Decorative vermilion"]
+  }
+}
