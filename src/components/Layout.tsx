@@ -3,6 +3,9 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { LANGS, setLang, useT } from "../i18n";
 import { BrandMark, IconClose, IconInfo, IconMenu, IconWifiOff } from "./Icons";
 import { REGION } from "../data/region";
+import { ModeSwitch } from "./ModeSwitch";
+import { useMode } from "../lib/data";
+import { refreshShared } from "../lib/share";
 
 function useOnline() {
   const [on, setOn] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
@@ -24,6 +27,12 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const online = useOnline();
+  const mode = useMode();
+
+  // The common map is only downloaded for the real data set.
+  useEffect(() => {
+    if (mode === "real" && online) void refreshShared();
+  }, [mode, online]);
 
   useEffect(() => {
     setOpen(false);
@@ -48,7 +57,7 @@ export function Layout() {
               {t("brand.meaning")}
               <br />
               <span className="num">
-                {REGION.sheet} · {REGION.title[lang]}
+                {mode === "demo" ? `${REGION.sheet} · ${REGION.title[lang]}` : t("mode.real")}
               </span>
             </span>
           </Link>
@@ -71,10 +80,11 @@ export function Layout() {
           </div>
         </div>
       </header>
-      <div className={`ribbon ${online ? "" : "offline"}`} role="note">
+      <div className={`ribbon ${online ? mode : "offline"}`} role="note">
         <div className="ribbon-in">
           {online ? <IconInfo size={16} /> : <IconWifiOff size={16} />}
-          <span>{online ? t("shell.synthetic") : t("shell.offline")}</span>
+          <span>{online ? t(mode === "demo" ? "shell.synthetic" : "shell.real") : t("shell.offline")}</span>
+          <ModeSwitch />
         </div>
       </div>
       <main id="main">
@@ -83,6 +93,7 @@ export function Layout() {
       <footer className="footer">
         <div className="footer-in">
           <span>{t("shell.footer")}</span>
+          <Link to="/review">{t("review.title")}</Link>
           <span className="num">Tamshy · EcoTech · 2026</span>
         </div>
       </footer>

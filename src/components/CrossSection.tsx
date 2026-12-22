@@ -6,9 +6,9 @@ import { useT } from "../i18n";
 export type SectionWell = {
   id: string;
   x: number; // 0..800 in drawing units
-  depth: number; // m, drawn proportionally
+  depth: number | null; // m, drawn proportionally; null = unknown, drawn at 15 m
   label: string;
-  score: number;
+  score: number | null;
   level: RiskLevel;
 };
 
@@ -62,6 +62,7 @@ function plume(reach: number, thickness: number) {
 }
 
 const LEVEL_COLOR: Record<RiskLevel, string> = {
+  unknown: "var(--paper-3)",
   low: "var(--risk-low)",
   elevated: "var(--risk-mid)",
   high: "var(--risk-high)",
@@ -146,7 +147,7 @@ export function CrossSection({
       {/* wells */}
       {wells.map((w) => {
         const top = surface(w.x);
-        const bottom = Math.min(top + 120 + w.depth * 8, clayTop(w.x) - 4);
+        const bottom = Math.min(top + 120 + (w.depth ?? 15) * 8, clayTop(w.x) - 4);
         const pressed = selected === w.id;
         const tagW = 132;
         const tagX = Math.min(Math.max(w.x - tagW / 2, 8), W - tagW - 8);
@@ -158,7 +159,7 @@ export function CrossSection({
             role={onSelect ? "button" : undefined}
             tabIndex={onSelect ? 0 : undefined}
             aria-pressed={onSelect ? pressed : undefined}
-            aria-label={`${w.label}: ${w.score}`}
+            aria-label={`${w.label}: ${w.score ?? "—"}`}
             onClick={() => onSelect?.(w.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -178,7 +179,7 @@ export function CrossSection({
                 {w.label.length > 17 ? w.label.slice(0, 16) + "…" : w.label}
               </text>
               <text x={tagX + 20} y={tagY + 40} fontSize="18" fontWeight="800" fill="var(--ink)" className="num">
-                {w.score}
+                {w.score ?? "—"}
                 <tspan fontSize="11" fontWeight="600" fill="var(--ink-3)" dx="4">
                   / 100
                 </tspan>

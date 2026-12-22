@@ -1,5 +1,5 @@
 // Tamshy service worker: app shell + runtime cache so the field test, counter and passport work at the well without signal.
-const CACHE = "tamshy-v1";
+const CACHE = "tamshy-v2";
 // Paths are relative to the SW scope, so the app works at "/" (Vercel) and "/scotch/" (GitHub Pages).
 const BASE = new URL(self.registration.scope).pathname;
 const SHELL = ["", "index.html", "manifest.webmanifest", "icon.svg"].map((p) => BASE + p);
@@ -20,7 +20,9 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.pathname.startsWith(BASE + "api/")) return; // the LLM appeal endpoint is network-only
+  // Only our own files are cached: map tiles, OSM and elevation answers must stay fresh and must not fill the phone.
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith(BASE + "api/")) return; // API is network-only
 
   // SPA navigation: network first, fall back to cached shell.
   if (req.mode === "navigate") {

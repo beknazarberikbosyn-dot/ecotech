@@ -8,13 +8,14 @@ import { IconArrow, IconMap, SourceSymbol } from "../components/Icons";
 import { Stamp } from "../components/Stamp";
 import { REGION, SOURCES, SYNTHETIC_SAMPLES } from "../data/region";
 import { distKm } from "../lib/geo";
-import { useRankedSources, useScores } from "../lib/data";
+import { useScores, useSourceAnalysis } from "../lib/data";
 import { MiniMap } from "../components/MiniMap";
 
 export function Landing() {
   const { t, lang } = useT();
-  const scores = useScores();
-  const ranked = useRankedSources();
+  // The landing page explains the method on the demo set in either mode; it is labelled as such.
+  const scores = useScores("demo");
+  const { ranked } = useSourceAnalysis("demo");
   const [sel, setSel] = useState<string | null>(null);
 
   // Three real wells from the (synthetic) set at growing distance from the landfill:
@@ -166,13 +167,13 @@ export function Landing() {
                   <SourceSymbol kind={r.source.kind} />
                   <span>
                     {r.source.name[lang]}
-                    <span className="kind">{t("map.wells", { n: r.wells })}</span>
+                    <span className="kind">{t("map.wells", { n: r.wells })} · {t(`conf.${r.confidence}` as const)}</span>
                   </span>
                   <span className="bar" aria-hidden="true">
-                    <i style={{ width: `${r.index}%` }} />
+                    <i style={{ width: `${r.index ?? 0}%` }} />
                   </span>
                   <strong className="num" style={{ textAlign: "right" }}>
-                    {r.index}
+                    {r.index ?? "—"}
                   </strong>
                 </li>
               ))}
@@ -187,7 +188,7 @@ export function Landing() {
             </div>
           </div>
           <Link to="/map" className="teaser-map" aria-label={t("hero.cta2")}>
-            <MiniMap />
+            <MiniMap mode="demo" />
           </Link>
         </div>
       </section>

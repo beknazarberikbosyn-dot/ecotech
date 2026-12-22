@@ -1891,6 +1891,143 @@ table.data th.r {
   vertical-align: -1px;
 }
 
+/* ---------- demo / real switch ---------- */
+.ribbon.real {
+  background: oklch(0.94 0.035 160);
+  color: oklch(0.32 0.08 160);
+}
+
+.ribbon-in {
+  flex-wrap: wrap;
+}
+
+.ribbon-in > span {
+  flex: 1 1 220px;
+}
+
+.mode-switch {
+  display: inline-flex;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.mode-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 680;
+  padding: 6px 12px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.mode-switch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ---------- completeness ---------- */
+.stamp.unknown {
+  --c: var(--ink-2);
+  border-style: dashed;
+}
+
+.not-measured {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.complete {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 14px;
+  border: 1.5px solid var(--line);
+}
+
+.complete-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.complete-bar i {
+  height: 10px;
+  border: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+
+.complete-bar i.on {
+  background: var(--ink);
+}
+
+.complete ul,
+.quality ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 6px 14px;
+  font-size: 0.88rem;
+}
+
+.complete li.off {
+  color: var(--ink-3);
+}
+
+.complete li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.footer a {
+  color: inherit;
+}
+
+/* ---------- photo quality + manual correction ---------- */
+.quality {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1.5px solid currentColor;
+  font-size: 0.9rem;
+}
+
+.quality li {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+}
+
+.quality.poor {
+  border-style: dashed;
+}
+
+.counter-stage canvas.tappable {
+  cursor: crosshair;
+}
+
+.review-check {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 0.92rem;
+}
+
+.review-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
 .print-only {
   display: none;
 }
@@ -1900,6 +2037,7 @@ table.data th.r {
   .ribbon,
   .footer,
   .no-print,
+  .mode-switch,
   .wiz-nav {
     display: none !important;
   }

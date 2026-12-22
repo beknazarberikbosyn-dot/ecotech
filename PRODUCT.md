@@ -26,7 +26,7 @@ Most eco-track teams build an air map on IQAir data or a waste-sorting tracker. 
 
 ## Operating Context
 
-- Field test protocol: filter 1 L of water through a white filter, stain with Nile Red (known cheap microplastic screening method), photograph under a blue or UV flashlight. Plus cheap strips for nitrates, hardness, pH.
+- Field test protocol: filter 1 L of water through a white filter, stain with Nile Red (screening of visible particles; composition needs a lab), photograph under a blue or UV flashlight. Plus cheap strips for nitrates, hardness, pH.
 - Photo analysis runs in the browser: brightness threshold + connected-component labelling counts glowing particles; strip colours are read from the photo.
 - Map of samples around a real landfill/industrial zone near Astana; candidate sources from OpenStreetMap (landfills, wastewater plants, industrial sites, farmland) with a suspicion index from distance, terrain slope (upstream) and concentration gradient.
 - Monthly water level in the well passport (rope with marks or bucket fill time): early signal of water deficit (Kazakhstan forecast: deficit up to 15 bn m³ by 2030, Orleu case).

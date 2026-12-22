@@ -1,14 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useT, type Key } from "../i18n";
 import { findSample, useAllSamples, useScores, useSources } from "../lib/data";
 import { removeWell, setState, upsertWell, useStore } from "../lib/store";
 import { recommendFilters, yearlyCost, fmtTenge } from "../lib/actions";
 import { distKm } from "../lib/geo";
+import { agreement } from "../lib/particles";
+import { publishWell, unpublishWell, type ShareResult } from "../lib/share";
+import { Completeness } from "../components/Completeness";
 import { CrossSection } from "../components/CrossSection";
 import { LevelChart } from "../components/LevelChart";
 import { Stamp } from "../components/Stamp";
-import { IconFilter, IconFlask, IconLetter, IconMap, IconPrint, IconTrash, IconCheck } from "../components/Icons";
+import { IconFilter, IconFlask, IconLetter, IconMap, IconPrint, IconTrash, IconCheck, IconWarn } from "../components/Icons";
 import type { Factor } from "../lib/risk";
 
 export function Passport() {
@@ -17,10 +20,18 @@ export function Passport() {
   const nav = useNavigate();
   const wells = useStore((s) => s.wells);
   const prices = useStore((s) => s.prices);
-  const all = useAllSamples();
-  const scores = useScores();
-  const sources = useSources();
-  const w = findSample(id, wells);
+  const shared = useStore((s) => s.shared);
+  const w = findSample(id, wells, shared);
+  // The passport always uses the data set its well belongs to, whatever the switch says.
+  const mode = w?.mode ?? "demo";
+  const all = useAllSamples(mode);
+  const scores = useScores(mode);
+  const sources = useSources(mode);
+  const [share, setShare] = useState<ShareResult | "busy" | null>(null);
+  useEffect(() => {
+    if (w) setState((s) => (s.mode === w.mode ? {} : { mode: w.mode }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another passport is opened
+  }, [id]);
   const risk = w ? scores.get(w.id) : undefined;
   const [newLevel, setNewLevel] = useState("");
 
@@ -44,12 +55,17 @@ export function Passport() {
   }
 
   const filters = recommendFilters(w, risk.percentile);
+  const agr = agreement(wells.filter((x) => x.mode === mode && x.photo).map((x) => x.photo!));
   const cost = yearlyCost(prices);
   const maxCost = Math.max(cost.bottled, cost.filterFirstYear, 1);
   const levels = w.levels;
   const drop = levels.length > 1 ? levels[levels.length - 1].depthToWater - levels[0].depthToWater : 0;
 
   const factorText = (f: Factor) => {
+    if (!f.assessed) {
+      if (f.key === "particles" && w.particlesPerL != null) return t("factor.particlesAlone", { n: w.particlesPerL });
+      return t(`factor.${f.key}Off` as Key);
+    }
     if (f.key === "source") {
       const src = sources.find((s) => s.id === f.vars.id);
       return src ? t("factor.source", { ...f.vars, name: src.name[lang] }) : t("factor.sourceNone");
@@ -63,7 +79,8 @@ export function Passport() {
         <div>
           <p className="muted num" style={{ marginBottom: 6 }}>
             {t("pass.title")} · {w.id} · {w.date} · {t(`trust.${w.trust}` as Key)}
-            {!w.mine && ` · ${t("map.synthetic")}`}
+            {w.mode === "demo" && ` · ${t("map.synthetic")}`}
+            {w.confirmed && ` · ${t(`confirmed.${w.confirmed}` as Key)}`}
           </p>
           <h1>{w.label}</h1>
         </div>
@@ -75,9 +92,15 @@ export function Passport() {
             <IconMap /> {t("pass.onmap")}
           </Link>
           {w.mine && (
+            <Link className="btn btn-sm" to={`/check?well=${w.id}`}>
+              <IconFlask /> {t("pass.again")}
+            </Link>
+          )}
+          {w.mine && (
             <button
               className="btn btn-sm btn-ghost"
-              onClick={() => {
+              onClick={async () => {
+                if (w.share && (await unpublishWell(w)) !== "ok") return setShare("error");
                 removeWell(w.id);
                 nav("/wells");
               }}
@@ -98,11 +121,11 @@ export function Passport() {
               </span>
             </h2>
             <div className="score">
-              <span className="score-num num">{risk.score}</span>
+              <span className="score-num num">{risk.score ?? "—"}</span>
               <div>
-                <Stamp level={risk.level} />
+                <Stamp level={risk.level} alone={risk.percentile == null} />
                 <div className="score-scale" aria-hidden="true">
-                  <i style={{ left: `${risk.score}%` }} />
+                  {risk.score != null && <i style={{ left: `${risk.score}%` }} />}
                 </div>
                 <div className="score-ticks num" aria-hidden="true">
                   <span>0</span>
@@ -112,34 +135,57 @@ export function Passport() {
                 </div>
               </div>
             </div>
+            {risk.alerts.map((a) => (
+              <div key={a.key} className="notice" role="alert" style={{ marginTop: 14 }}>
+                <IconWarn />
+                <span>{t(`alert.${a.key}` as Key, { v: a.value, lim: a.limit })}</span>
+              </div>
+            ))}
+            {risk.score == null && <p style={{ marginTop: 14, fontWeight: 650 }}>{t(risk.level === "high" ? "pass.noIndexHigh" : "pass.noIndex")}</p>}
+            <Completeness readings={w} />
             <h3 style={{ margin: "26px 0 6px", fontSize: "1rem" }}>{t("pass.why")}</h3>
             <ul className="factors">
               {risk.factors.map((f) => (
-                <li key={f.key} className={f.points === 0 ? "zero" : ""}>
+                <li key={f.key} className={!f.assessed || f.points === 0 ? "zero" : ""}>
                   <span>{factorText(f)}</span>
                   <span className="fbar" aria-hidden="true">
                     <i style={{ width: `${(f.points / f.max) * 100}%` }} />
                   </span>
                   <span className="pts num">
-                    +{f.points}
-                    <span className="muted" style={{ fontWeight: 500 }}>
-                      /{f.max}
-                    </span>
+                    {f.assessed ? (
+                      <>
+                        +{f.points}
+                        <span className="muted" style={{ fontWeight: 500 }}>
+                          /{f.max}
+                        </span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
                   </span>
                 </li>
               ))}
             </ul>
+            {risk.score != null && risk.factors.some((f) => !f.assessed) && (
+              <p className="muted" style={{ marginTop: 10 }}>
+                {t("pass.partial", { n: risk.factors.filter((f) => f.assessed).length })}
+              </p>
+            )}
           </section>
 
           <section className="sheet" aria-labelledby="sec-h">
             <h2 id="sec-h" className="block-title sheet-pad" style={{ paddingBottom: 0, marginBottom: 8 }}>
               {t("pass.section")}
+              <span className="muted" style={{ fontWeight: 500 }}>
+                {t("pass.sectionNote")}
+              </span>
             </h2>
             <div style={{ aspectRatio: "16 / 10", borderTop: "1.5px solid var(--ink)", overflow: "hidden", display: "grid" }}>
               <CrossSection
                 title={t("pass.section")}
                 fit="slice"
-                strength={Math.min(1.35, 0.35 + risk.percentile)}
+                showLandfill={mode === "demo"}
+                strength={mode === "demo" ? Math.min(1.35, 0.35 + (risk.percentile ?? 0)) : 0}
                 wells={[{ id: w.id, x: 560, depth: w.wellDepth, label: w.label, score: risk.score, level: risk.level }]}
               />
             </div>
@@ -153,29 +199,31 @@ export function Passport() {
               <div>
                 <dt>{t("pass.particles")}</dt>
                 <dd className="num">
-                  {w.particlesPerL} <small>шт/л</small>
+                  <Val v={w.particlesPerL} unit="шт/л" />
                 </dd>
               </div>
               <div>
                 <dt>{t("pass.nitrate")}</dt>
                 <dd className="num">
-                  {w.nitrate} <small>мг/л</small>
+                  <Val v={w.nitrate} unit="мг/л" />
                 </dd>
               </div>
               <div>
                 <dt>{t("pass.hardness")}</dt>
                 <dd className="num">
-                  {w.hardness} <small>ммоль/л</small>
+                  <Val v={w.hardness} unit="ммоль/л" />
                 </dd>
               </div>
               <div>
                 <dt>{t("pass.ph")}</dt>
-                <dd className="num">{w.ph}</dd>
+                <dd className="num">
+                  <Val v={w.ph} />
+                </dd>
               </div>
               <div>
                 <dt>{t("pass.depth")}</dt>
                 <dd className="num">
-                  {w.wellDepth} <small>м</small>
+                  <Val v={w.wellDepth} unit="м" none={t("complete.unknown")} />
                 </dd>
               </div>
               <div>
@@ -184,9 +232,57 @@ export function Passport() {
               </div>
             </dl>
             <p className="muted" style={{ marginTop: 12 }}>
-              {t("pass.relative", { p: Math.round(risk.percentile * 100), k: risk.neighbours })}
+              {risk.percentile != null ? t("pass.relative", { p: Math.round(risk.percentile * 100), k: risk.neighbours }) : t("pass.noNeighbours", { k: risk.neighbours })}
             </p>
+            {w.particlesPerL != null && <p className="muted">{t("photo.notPlastic")}</p>}
+            {w.photo && (
+              <p className="muted num">
+                {t("pass.photo", { a: w.photo.auto, r: w.photo.removed, n: w.photo.added })} {t(`photo.grade.${w.photo.grade}` as Key)}.{" "}
+                {agr.photos > 0 && agr.precision != null && agr.recall != null && t("pass.agreement", { k: agr.photos, p: Math.round(agr.precision * 100), r: Math.round(agr.recall * 100) })}
+              </p>
+            )}
           </section>
+
+          {!!w.history?.length && (
+            <section className="sheet sheet-pad" aria-labelledby="hist-h">
+              <h2 id="hist-h" className="block-title">
+                {t("pass.history")}
+              </h2>
+              <div className="table-scroll">
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th>{t("pass.date")}</th>
+                      <th className="r">{t("pass.particles")}</th>
+                      <th className="r">NO₃</th>
+                      <th className="r">{t("pass.hardness")}</th>
+                      <th className="r">pH</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...w.history, w].map((m, i, a) => (
+                      <tr key={i}>
+                        <td className="num">{m.date}</td>
+                        {(["particlesPerL", "nitrate", "hardness", "ph"] as const).map((k) => {
+                          const before = a[i - 1]?.[k];
+                          const v = m[k];
+                          return (
+                            <td key={k} className="r">
+                              {v ?? "—"}
+                              {v != null && before != null && v !== before && <span className="muted"> {v > before ? "↑" : "↓"}</span>}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="muted" style={{ marginTop: 8 }}>
+                {t("pass.historyNote")}
+              </p>
+            </section>
+          )}
 
           <section className="sheet sheet-pad levels" aria-labelledby="lvl-h">
             <h2 id="lvl-h" className="block-title">
@@ -231,7 +327,7 @@ export function Passport() {
             <ul className="todo">
               {filters.map((f) => (
                 <li key={f}>
-                  {f === "none" ? <IconCheck /> : <IconFilter />}
+                  {f === "none" ? <IconCheck /> : f === "measure" ? <IconFlask /> : <IconFilter />}
                   <span>{t(`todo.${f}` as Key)}</span>
                 </li>
               ))}
@@ -251,6 +347,31 @@ export function Passport() {
               )}
             </ul>
           </section>
+
+          {w.mine && w.mode === "real" && (
+            <section className="sheet sheet-pad no-print" aria-labelledby="share-h">
+              <h2 id="share-h" className="block-title">
+                {t("share.title")}
+              </h2>
+              <p>{t(w.share ? "share.on" : "share.off")}</p>
+              <p className="muted">{t("share.privacy")}</p>
+              <button
+                className={`btn btn-sm ${w.share ? "" : "btn-primary"}`}
+                disabled={share === "busy" || risk.measured.length === 0}
+                onClick={async () => {
+                  setShare("busy");
+                  setShare(await (w.share ? unpublishWell(w) : publishWell(w)));
+                }}
+              >
+                {t(w.share ? "share.remove" : "share.publish")}
+              </button>
+              {share && share !== "busy" && share !== "ok" && (
+                <p role="alert" className="muted" style={{ marginTop: 8 }}>
+                  {t(`share.${share}` as Key)}
+                </p>
+              )}
+            </section>
+          )}
 
           <section className="sheet sheet-pad" aria-labelledby="cost-h">
             <h2 id="cost-h" className="block-title">
@@ -310,5 +431,16 @@ export function Passport() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** A reading, or an explicit "not measured". */
+function Val({ v, unit, none }: { v: number | null; unit?: string; none?: string }) {
+  const { t } = useT();
+  if (v == null) return <span className="not-measured">{none ?? t("complete.no")}</span>;
+  return (
+    <>
+      {v} {unit && <small>{unit}</small>}
+    </>
   );
 }

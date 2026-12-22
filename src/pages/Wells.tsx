@@ -1,14 +1,17 @@
 import { Link } from "react-router-dom";
 import { useT } from "../i18n";
 import { useStore } from "../lib/store";
-import { useScores } from "../lib/data";
+import { useMode, useScores } from "../lib/data";
 import { Stamp } from "../components/Stamp";
 import { IconArrow } from "../components/Icons";
 import { SYNTHETIC_SAMPLES } from "../data/region";
 
 export function Wells() {
   const { t } = useT();
-  const wells = useStore((s) => s.wells);
+  const mode = useMode();
+  const every = useStore((s) => s.wells);
+  const wells = every.filter((w) => w.mode === mode);
+  const elsewhere = every.length - wells.length;
   const scores = useScores();
   const demo = SYNTHETIC_SAMPLES[7];
   return (
@@ -43,10 +46,12 @@ export function Wells() {
                   <span>
                     <strong>{w.label}</strong>
                     <span className="muted num" style={{ display: "block" }}>
-                      {w.date} · {w.particlesPerL} шт/л · NO₃ {w.nitrate}
+                      {w.date} · {w.particlesPerL ?? "—"} шт/л · NO₃ {w.nitrate ?? "—"}
+                      {r ? ` · ${t("complete.title")} ${r.completeness}%` : ""}
+                      {w.share ? ` · ${t("share.badge")}` : ""}
                     </span>
                   </span>
-                  {r && <Stamp level={r.level} />}
+                  {r && <Stamp level={r.level} alone={r.percentile == null} />}
                   <strong className="num" style={{ fontSize: "1.6rem" }}>
                     {r?.score ?? "—"}
                   </strong>
@@ -55,6 +60,11 @@ export function Wells() {
             );
           })}
         </ul>
+      )}
+      {elsewhere > 0 && (
+        <p className="muted" style={{ marginTop: 18 }}>
+          {t(mode === "demo" ? "wells.inReal" : "wells.inDemo", { n: elsewhere })}
+        </p>
       )}
     </div>
   );

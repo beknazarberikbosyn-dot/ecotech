@@ -18,19 +18,44 @@ export type Source = LatLon & {
 
 export type LevelReading = { month: string; depthToWater: number }; // metres from the rim
 
-export type Sample = LatLon & {
-  id: string;
-  label: string; // street-level label, synthetic
-  particlesPerL: number; // glowing particles counted on the filter, per litre
-  nitrate: number; // mg/L NO3
-  hardness: number; // mmol/L (°Ж)
-  ph: number;
-  wellDepth: number; // m
-  trust: Trust;
-  date: string; // ISO
-  levels: LevelReading[];
-  mine?: boolean; // created on this device
+/** null = NOT MEASURED. Never replace it with a "typical" value: a guess would look like a result. */
+export type Readings = {
+  particlesPerL: number | null; // visible glowing particles counted on the filter, per litre
+  nitrate: number | null; // mg/L NO3
+  hardness: number | null; // mmol/L (°Ж)
+  ph: number | null;
 };
+
+export type Measurement = Readings & { date: string; trust: Trust };
+
+/** Which data set a sample belongs to. The two are never mixed in any calculation. */
+export type Mode = "demo" | "real";
+
+/** How the particle count was obtained, so its quality travels with the number. */
+export type PhotoMeta = {
+  auto: number; // blobs found by the algorithm
+  removed: number; // marked by the user as not a particle
+  added: number; // missed by the algorithm, added by the user
+  reviewed: boolean; // the user went through the whole photo by eye
+  grade: "good" | "fair" | "poor";
+};
+
+export type Sample = LatLon &
+  Readings & {
+    id: string;
+    mode: Mode;
+    label: string;
+    wellDepth: number | null; // m, null = unknown
+    trust: Trust;
+    date: string; // ISO
+    levels: LevelReading[];
+    history?: Measurement[]; // earlier measurements of the SAME well, oldest first
+    photo?: PhotoMeta;
+    mine?: boolean; // created on this device
+    share?: { id: string; key: string; at: string }; // published to the common map
+    owner?: string; // pseudonymous author tag of a shared sample
+    confirmed?: "lab" | "moderator"; // set by the server only
+  };
 
 export const REGION = {
   center: { lat: 51.072, lon: 71.405 } as LatLon,
@@ -137,6 +162,7 @@ function generate(): Sample[] {
 
     const day = 1 + Math.floor(rand() * 27);
     out.push({
+      mode: "demo",
       id: `w-${String(i + 1).padStart(3, "0")}`,
       label: `${STREETS[Math.floor(rand() * STREETS.length)]}, ${1 + Math.floor(rand() * 140)}`,
       lat: +p.lat.toFixed(5),

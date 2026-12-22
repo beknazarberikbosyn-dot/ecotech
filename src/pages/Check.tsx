@@ -1,22 +1,25 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useT, type Key } from "../i18n";
 import { PickMap } from "../components/PickMap";
-import { ParticleCounter } from "../components/ParticleCounter";
-import { IconArrow, IconBack, IconCheck, IconGps } from "../components/Icons";
+import { ParticleCounter, type PhotoResult } from "../components/ParticleCounter";
+import { ModeSwitch } from "../components/ModeSwitch";
+import { Completeness } from "../components/Completeness";
+import { useMode } from "../lib/data";
+import { publishWell } from "../lib/share";
+import { IconArrow, IconBack, IconCheck, IconGps, IconWarn } from "../components/Icons";
 import { STRIPS } from "../lib/strips";
 import { LIMITS } from "../lib/risk";
-import { upsertWell } from "../lib/store";
-import type { Trust } from "../data/region";
+import { remeasure, upsertWell, useStore } from "../lib/store";
+import type { Sample, Trust } from "../data/region";
 import type { LatLon } from "../lib/geo";
-import type { CountResult } from "../lib/particles";
 
 type Draft = {
   name: string;
   pos: LatLon | null;
-  depth: number;
+  depth: number | null; // null = the owner does not know
   trust: Trust;
-  particles: number | null;
+  photo: PhotoResult | null;
   nitrate: number | null;
   hardness: number | null;
   ph: number | null;
@@ -29,7 +32,23 @@ export function Check() {
   const { t } = useT();
   const nav = useNavigate();
   const [step, setStep] = useState(0);
-  const [d, setD] = useState<Draft>({ name: "", pos: null, depth: 15, trust: "resident", particles: null, nitrate: null, hardness: null, ph: null, level: null });
+  // ?well=<id>: a new test of a well that already has a passport.
+  const [params] = useSearchParams();
+  const wells = useStore((s) => s.wells);
+  const again = wells.find((w) => w.id === params.get("well"));
+  const current = useMode();
+  const mode = again?.mode ?? current;
+  const [d, setD] = useState<Draft>({
+    name: again?.label ?? "",
+    pos: again ? { lat: again.lat, lon: again.lon } : null,
+    depth: again?.wellDepth ?? null,
+    trust: again?.trust ?? "resident",
+    photo: null,
+    nitrate: null,
+    hardness: null,
+    ph: null,
+    level: null,
+  });
   const [gpsErr, setGpsErr] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
 
@@ -40,25 +59,35 @@ export function Check() {
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const canNext = step === 0 ? !!d.pos : true;
 
+  // A synthetic photo can never become part of a real measurement, even if the mode was switched midway.
+  useEffect(() => {
+    setD((x) => ({ ...x, photo: null }));
+  }, [mode]);
+
+  // Skipped readings stay null: "not measured" is not the same as "zero" or "normal".
+  const readings = { particlesPerL: d.photo?.count ?? null, nitrate: d.nitrate, hardness: d.hardness, ph: d.ph };
+
   function finish() {
     const now = new Date();
-    const id = `my-${now.getTime().toString(36)}`;
+    const id = again?.id ?? `my-${now.getTime().toString(36)}`;
     const month = now.toISOString().slice(0, 7);
-    upsertWell({
+    const fresh: Sample = {
       id,
+      mode,
       label: d.name.trim() || `${t("pass.title")} ${now.toLocaleDateString()}`,
       lat: d.pos!.lat,
       lon: d.pos!.lon,
-      particlesPerL: d.particles ?? 0,
-      nitrate: d.nitrate ?? 0,
-      hardness: d.hardness ?? 5,
-      ph: d.ph ?? 7.2,
+      ...readings,
+      photo: d.photo ? { auto: d.photo.auto, removed: d.photo.removed, added: d.photo.added, reviewed: d.photo.reviewed, grade: d.photo.grade } : undefined,
       wellDepth: d.depth,
       trust: d.trust,
       date: now.toISOString().slice(0, 10),
       levels: d.level != null ? [{ month, depthToWater: d.level }] : [],
       mine: true,
-    });
+    };
+    const well = again ? remeasure(again, fresh) : fresh;
+    upsertWell(well);
+    if (well.share) void publishWell(well); // keep the common map in step with a published well
     nav(`/passport/${id}`);
   }
 
@@ -96,6 +125,18 @@ export function Check() {
         <div className="wiz-body">
           {step === 0 && (
             <>
+              {again ? (
+                <div className="notice ok">
+                  <IconCheck />
+                  <span>{t("check.again", { name: again.label })}</span>
+                </div>
+              ) : (
+                <div className={`notice ${mode === "real" ? "ok" : ""}`}>
+                  {mode === "real" ? <IconCheck /> : <IconWarn />}
+                  <span style={{ flex: 1 }}>{t(mode === "real" ? "check.modeReal" : "check.modeDemo")}</span>
+                  <ModeSwitch />
+                </div>
+              )}
               <div className="field">
                 <label htmlFor="wname">{t("check.name")}</label>
                 <input id="wname" className="input" value={d.name} placeholder={t("check.namePh")} onChange={(e) => set({ name: e.target.value })} maxLength={80} />
@@ -119,7 +160,7 @@ export function Check() {
               <div className="two">
                 <div className="field">
                   <label htmlFor="wdepth">{t("check.depth")}</label>
-                  <input id="wdepth" className="input num" type="number" inputMode="decimal" min={2} max={200} value={d.depth} onChange={(e) => set({ depth: Math.max(1, Number(e.target.value) || 0) })} />
+                  <input id="wdepth" className="input num" type="number" inputMode="decimal" min={2} max={200} value={d.depth ?? ""} onChange={(e) => set({ depth: e.target.value === "" ? null : Math.max(1, Number(e.target.value) || 1) })} />
                   <span className="hint">{t("check.depthHint")}</span>
                 </div>
                 <fieldset className="field choice" style={{ border: 0, padding: 0, margin: 0 }}>
@@ -145,13 +186,19 @@ export function Check() {
                 {t("photo.lead")}
               </p>
               <div className="photo-grid">
-                <ParticleCounter initial={null} allowUpload tone="paper" onResult={(r: CountResult | null) => set({ particles: r ? r.count : null })} />
+                <ParticleCounter key={mode} initial={null} allowUpload examples={mode === "demo"} tone="paper" onResult={(photo) => set({ photo })} />
                 <div className="stack">
-                  <div className="notice ok" style={{ display: d.particles == null ? "none" : undefined }}>
-                    <IconCheck />
-                    <span className="num">{t("photo.perL", { n: d.particles ?? 0 })}</span>
-                  </div>
-                  {d.particles == null && <p className="muted">{t("photo.none")}</p>}
+                  {d.photo ? (
+                    <div className={`notice ${d.photo.grade === "poor" ? "" : "ok"}`}>
+                      {d.photo.grade === "poor" ? <IconWarn /> : <IconCheck />}
+                      <span className="num">
+                        {t("photo.perL", { n: d.photo.count })}
+                        {d.photo.grade === "poor" ? ` · ${t("photo.retake")}` : ""}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="muted">{t("photo.none")}</p>
+                  )}
                 </div>
               </div>
             </>
@@ -177,7 +224,7 @@ export function Check() {
                       {s.steps.map((st) => {
                         const over = s.key === "nitrate" ? st.value > LIMITS.nitrate : s.key === "hardness" ? st.value > LIMITS.hardness : st.value < 6 || st.value > 9;
                         return (
-                          <button key={st.value} type="button" className={`swatch ${over ? "over" : ""}`} aria-pressed={cur === st.value} onClick={() => set({ [s.key]: st.value } as Partial<Draft>)}>
+                          <button key={st.value} type="button" className={`swatch ${over ? "over" : ""}`} aria-pressed={cur === st.value} onClick={() => set({ [s.key]: cur === st.value ? null : st.value } as Partial<Draft>)}>
                             <i style={{ background: st.color }} />
                             <span className="num">{st.value}</span>
                           </button>
@@ -210,6 +257,7 @@ export function Check() {
                 />
                 <span className="hint">{t("level.skip")}</span>
               </div>
+              <Completeness readings={readings} />
             </>
           )}
         </div>
