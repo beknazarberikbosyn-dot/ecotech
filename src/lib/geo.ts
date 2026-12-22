@@ -16,15 +16,10 @@ export function distKm(a: LatLon, b: LatLon) {
  * Synthetic terrain for the demo area (metres above sea level).
  * The south of the area sits higher and drains north toward the Esil river,
  * so groundwater (and anything dissolved in it) moves roughly south -> north.
- * Replace with SRTM / Copernicus DEM tiles for a real deployment.
+ * Used in demo mode only; real mode takes Copernicus DEM heights (see terrain.ts).
  */
 export function elevation(p: LatLon) {
   const base = 372 - (p.lat - 51.03) * 260;
   const ripple = 1.6 * Math.sin(p.lon * 90) + 1.1 * Math.cos(p.lat * 140);
   return base + ripple;
-}
-
-/** Bearing-free "is a upstream of b": a is higher and within the drainage cone. */
-export function isUpstream(src: LatLon, well: LatLon) {
-  return elevation(src) - elevation(well) > 0.5;
 }

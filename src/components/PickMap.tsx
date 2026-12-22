@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Map as LMap, CircleMarker } from "leaflet";
 import { REGION } from "../data/region";
 import type { LatLon } from "../lib/geo";
+import { getState } from "../lib/store";
 
 /** Small Leaflet map: tap to place the well. Leaflet loads lazily. */
 export function PickMap({ value, onChange, label }: { value: LatLon | null; onChange: (p: LatLon) => void; label: string }) {
@@ -15,7 +16,8 @@ export function PickMap({ value, onChange, label }: { value: LatLon | null; onCh
     let disposed = false;
     import("leaflet").then((L) => {
       if (disposed || !el.current || map.current) return;
-      const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([REGION.center.lat, REGION.center.lon], 12);
+      const start = getState().wells.find((w) => w.mode === getState().mode) ?? REGION.center;
+      const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([start.lat, start.lon], 12);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 18,
         className: "basemap",

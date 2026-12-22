@@ -8,6 +8,7 @@ import { Passport } from "./pages/Passport";
 import { Wells } from "./pages/Wells";
 import { Appeal } from "./pages/Appeal";
 import { NotFound } from "./pages/NotFound";
+import { Review } from "./pages/Review";
 
 // Leaflet is the heaviest dependency; load it only on the map page.
 const MapPage = lazy(() => import("./pages/MapPage"));
@@ -31,6 +32,7 @@ export function App() {
           />
           <Route path="wells" element={<Wells />} />
           <Route path="appeal" element={<Appeal />} />
+          <Route path="review" element={<Review />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

@@ -1,16 +1,18 @@
 // "What to do and what it costs": filter choice by what the test found,
 // and the yearly comparison with bottled water. Prices are editable estimates.
 import type { Prices } from "./store";
-import type { Reading } from "./risk";
+import type { Readings } from "../data/region";
 import { LIMITS } from "./risk";
 
-export type FilterKey = "ro" | "carbon" | "softener" | "none";
+export type FilterKey = "ro" | "carbon" | "softener" | "none" | "measure";
 
-export function recommendFilters(r: Reading, particlePct: number): FilterKey[] {
+/** "No filter needed" is only said when everything was measured; otherwise: measure first. */
+export function recommendFilters(r: Readings, particlePct: number | null): FilterKey[] {
   const out: FilterKey[] = [];
-  if (r.nitrate >= LIMITS.nitrate * 0.8) out.push("ro"); // only reverse osmosis / ion exchange remove nitrates
-  if (particlePct >= 0.6 && !out.includes("ro")) out.push("carbon"); // 0.5 µm carbon block catches most fragments
-  if (r.hardness > LIMITS.hardness && !out.includes("ro")) out.push("softener");
+  if (r.nitrate != null && r.nitrate >= LIMITS.nitrate * 0.8) out.push("ro"); // only reverse osmosis / ion exchange remove nitrates
+  if (particlePct != null && particlePct >= 0.6 && !out.includes("ro")) out.push("carbon"); // 0.5 µm carbon block catches most fragments
+  if (r.hardness != null && r.hardness > LIMITS.hardness && !out.includes("ro")) out.push("softener");
+  if ([r.nitrate, r.particlesPerL, r.hardness, r.ph].some((v) => v == null)) out.push("measure");
   return out.length ? out : ["none"];
 }
 

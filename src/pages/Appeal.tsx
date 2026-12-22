@@ -1,22 +1,27 @@
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useT, type Key, type Lang } from "../i18n";
-import { useAllSamples, useRankedSources, useScores } from "../lib/data";
+import { useAllSamples, useMode, useScores, useSourceAnalysis } from "../lib/data";
 import { distKm, type LatLon } from "../lib/geo";
-import { buildFacts, draftLetter } from "../lib/appeal";
+import { buildFacts, draftLetter, median, readiness, THRESHOLD } from "../lib/appeal";
+import { setState, useStore, type AppealStatus } from "../lib/store";
 import { REGION } from "../data/region";
+import type { Risk } from "../lib/risk";
 import { MiniMap } from "../components/MiniMap";
 import { IconCheck, IconCopy, IconLetter, IconPrint, IconWarn } from "../components/Icons";
 import { Stamp } from "../components/Stamp";
 
-const THRESHOLD = 5;
+const rank = (r?: Risk) => (r?.level === "high" ? 1000 : 0) + (r?.score ?? -1);
 
 export function Appeal() {
   const { t, lang } = useT();
   const [params] = useSearchParams();
   const all = useAllSamples();
   const scores = useScores();
-  const ranked = useRankedSources();
+  const sources = useSourceAnalysis();
+  const mode = useMode();
+  const wells = useStore((s) => s.wells);
+  const records = useStore((s) => s.appeals);
 
   // Default centre: centroid of high-risk wells; or the well the user came from.
   const defaultCenter: LatLon = useMemo(() => {
@@ -24,41 +29,73 @@ export function Appeal() {
     const lon = Number(params.get("lon"));
     if (lat && lon) return { lat, lon };
     const high = all.filter((s) => scores.get(s.id)?.level === "high");
-    if (!high.length) return REGION.center;
+    if (!high.length) {
+      const own = wells.find((w) => w.mode === mode);
+      return own ? { lat: own.lat, lon: own.lon } : REGION.center;
+    }
     return { lat: high.reduce((a, s) => a + s.lat, 0) / high.length, lon: high.reduce((a, s) => a + s.lon, 0) / high.length };
-  }, [all, scores, params]);
+  }, [all, scores, params, wells, mode]);
 
   const [radius, setRadius] = useState(2);
+  const [place, setPlace] = useState("");
   const [to, setTo] = useState("");
   const [from, setFrom] = useState("");
   const [letterLang, setLetterLang] = useState<Lang>(lang);
   const [text, setText] = useState("");
   const [ai, setAi] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<"draft" | "final">("draft");
+  const [filed, setFiled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const inRange = useMemo(() => all.filter((s) => distKm(s, defaultCenter) <= radius), [all, defaultCenter, radius]);
-  const high = inRange.filter((s) => scores.get(s.id)?.level === "high");
-  const ready = high.length >= THRESHOLD;
-  const area = `${REGION.title[letterLang]} (${defaultCenter.lat.toFixed(3)}, ${defaultCenter.lon.toFixed(3)})`;
+  const state = useMemo(() => readiness(inRange, scores), [inRange, scores]);
+  const { high, ready, demo } = state;
+  const area = `${mode === "demo" ? REGION.title[letterLang] : place.trim() || t("appeal.placeEmpty")} (${defaultCenter.lat.toFixed(3)}, ${defaultCenter.lon.toFixed(3)})`;
 
-  async function generate() {
+  // A letter belongs to the data it was written from.
+  useEffect(() => {
+    setText("");
+    setFiled(false);
+  }, [mode, radius]);
+
+  async function generate(kind: "draft" | "final") {
+    if (kind === "final" && !ready) return;
     setBusy(true);
+    setFiled(false);
+    setStatus(kind);
     const facts = buildFacts({
       lang: letterLang,
       to,
       from,
       area,
       radiusKm: radius,
-      inRange,
+      state,
+      status: kind,
       scores,
-      ranked,
+      sources,
       kindName: (s) => t(`kind.${s.kind}` as Key),
     });
     const r = await draftLetter(facts);
     setText(r.text);
     setAi(r.ai);
     setBusy(false);
+  }
+
+  const snapshot = (at: LatLon, km: number) => {
+    const st = readiness(all.filter((s) => distKm(s, at) <= km), scores);
+    return { high: st.high.length, total: st.wells.length, medianNitrate: median(st.wells.map((s) => s.nitrate)) };
+  };
+
+  function file() {
+    const now = new Date();
+    setState((s) => ({
+      appeals: [
+        { id: now.getTime().toString(36), date: now.toISOString().slice(0, 10), lat: defaultCenter.lat, lon: defaultCenter.lon, radiusKm: radius, status: "sent", before: snapshot(defaultCenter, radius) },
+        ...s.appeals,
+      ],
+    }));
+    setFiled(true);
   }
 
   return (
@@ -89,11 +126,15 @@ export function Appeal() {
               <input id="rad" type="range" min={0.5} max={5} step={0.5} value={radius} onChange={(e) => setRadius(Number(e.target.value))} />
             </div>
             <p style={{ marginTop: 14, fontWeight: 650 }} className="num">
-              {t("appeal.count", { h: high.length, n: inRange.length })}
+              {t("appeal.count", { h: high.length, n: state.wells.length })}
+            </p>
+            <p className="muted num">
+              {t("appeal.confirmed", { n: state.confirmed })}
+              {state.repeats > 0 && ` · ${t("appeal.repeats", { n: state.repeats })}`}
             </p>
             <div className={`notice ${ready ? "ok" : ""}`} style={{ marginTop: 10 }} role="status">
               {ready ? <IconCheck /> : <IconWarn />}
-              <span>{ready ? t("appeal.ready") : t("appeal.notReady", { n: THRESHOLD - high.length })}</span>
+              <span>{ready ? t("appeal.ready") : demo ? t("appeal.demoOnly") : t("appeal.notReady", { n: THRESHOLD - high.length })}</span>
             </div>
           </section>
 
@@ -104,6 +145,12 @@ export function Appeal() {
                 {t("nav.appeal")}
               </span>
             </h2>
+            {mode === "real" && (
+              <div className="field" style={{ marginBottom: 14 }}>
+                <label htmlFor="place">{t("appeal.place")}</label>
+                <input id="place" className="input" value={place} placeholder={t("appeal.placePh")} onChange={(e) => setPlace(e.target.value)} />
+              </div>
+            )}
             <div className="two">
               <div className="field">
                 <label htmlFor="to">{t("appeal.to")}</label>
@@ -122,16 +169,24 @@ export function Appeal() {
                   </button>
                 ))}
               </div>
-              <button className="btn btn-primary" onClick={generate} disabled={busy || inRange.length === 0}>
-                {busy ? t("appeal.generating") : t("appeal.generate")}
-              </button>
+              <div className="row">
+                <button className="btn" onClick={() => generate("draft")} disabled={busy || inRange.length === 0}>
+                  {busy && status === "draft" ? t("appeal.generating") : t("appeal.generate")}
+                </button>
+                <button className="btn btn-primary" onClick={() => generate("final")} disabled={busy || !ready} aria-describedby="final-why">
+                  {busy && status === "final" ? t("appeal.generating") : t("appeal.final")}
+                </button>
+              </div>
             </div>
+            <p id="final-why" className="muted" style={{ marginTop: 10 }}>
+              {t("appeal.finalWhy", { n: THRESHOLD })}
+            </p>
             {text && (
               <div className="stack" style={{ marginTop: 18, gap: 12 }}>
                 <p className="muted" role="status">
                   {ai ? t("appeal.ai") : t("appeal.template")}
                 </p>
-                {inRange.some((s) => !s.mine) && (
+                {demo && (
                   <div className="notice">
                     <IconWarn />
                     <span>{t("appeal.synthetic")}</span>
@@ -159,16 +214,55 @@ export function Appeal() {
                   >
                     {copied ? <IconCheck /> : <IconCopy />} {copied ? t("appeal.copied") : t("appeal.copy")}
                   </button>
+                  {status === "final" && ready && (
+                    <button className="btn btn-sm" onClick={file} disabled={filed}>
+                      <IconCheck /> {t(filed ? "appeal.filed" : "appeal.file")}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
           </section>
+
+          {mode === "real" && records.length > 0 && (
+            <section className="sheet sheet-pad no-print" aria-labelledby="ap-track">
+              <h2 id="ap-track" className="block-title">
+                {t("track.title")}
+              </h2>
+              <ul className="todo">
+                {records.map((r) => {
+                  const now = snapshot(r, r.radiusKm);
+                  return (
+                    <li key={r.id} style={{ gridTemplateColumns: "1fr" }}>
+                      <div className="row" style={{ justifyContent: "space-between" }}>
+                        <strong className="num">{r.date}</strong>
+                        <select
+                          className="input"
+                          style={{ width: "auto" }}
+                          aria-label={t("track.status")}
+                          value={r.status}
+                          onChange={(e) => setState((s) => ({ appeals: s.appeals.map((x) => (x.id === r.id ? { ...x, status: e.target.value as AppealStatus } : x)) }))}
+                        >
+                          {(["sent", "registered", "answered", "fixed"] as AppealStatus[]).map((x) => (
+                            <option key={x} value={x}>
+                              {t(`track.${x}` as Key)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <span className="num">{t("track.compare", { h0: r.before.high, n0: r.before.total, m0: r.before.medianNitrate ?? "—", h1: now.high, n1: now.total, m1: now.medianNitrate ?? "—" })}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </div>
 
         <div className="stack">
           <section className="sheet" aria-label={t("map.title")}>
             <div style={{ aspectRatio: "4 / 3" }}>
-              <MiniMap />
+              <MiniMap samples={state.wells} />
             </div>
           </section>
           <section className="sheet sheet-pad" aria-labelledby="ap-table">
@@ -186,23 +280,28 @@ export function Appeal() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...inRange]
-                    .sort((a, b) => (scores.get(b.id)?.score ?? 0) - (scores.get(a.id)?.score ?? 0))
+                  {[...state.wells]
+                    .sort((a, b) => rank(scores.get(b.id)) - rank(scores.get(a.id)))
                     .slice(0, 14)
                     .map((s) => {
                       const r = scores.get(s.id)!;
                       return (
                         <tr key={s.id}>
                           <td>{s.label}</td>
-                          <td className="r">{s.particlesPerL}</td>
-                          <td className="r">{s.nitrate}</td>
-                          <td className="r">{r.level === "high" ? <Stamp level="high">{r.score}</Stamp> : r.score}</td>
+                          <td className="r">{s.particlesPerL ?? "—"}</td>
+                          <td className="r">{s.nitrate ?? "—"}</td>
+                          <td className="r">{r.level === "high" ? <Stamp level="high">{r.score ?? "!"}</Stamp> : (r.score ?? "—")}</td>
                         </tr>
                       );
                     })}
                 </tbody>
               </table>
             </div>
+            {!state.wells.length && (
+              <p className="muted" style={{ marginTop: 10 }}>
+                {t("appeal.empty")} <Link to="/check">{t("nav.check")}</Link>
+              </p>
+            )}
           </section>
         </div>
       </div>

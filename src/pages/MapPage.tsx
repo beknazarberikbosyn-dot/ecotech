@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import L from "leaflet";
 import { useT, type Key } from "../i18n";
-import { useAllSamples, useRankedSources, useScores } from "../lib/data";
+import { useAllSamples, useMode, useScores, useSourceAnalysis } from "../lib/data";
 import { idwGrid, isoSegments } from "../lib/contours";
 import { fetchOsmSources } from "../lib/overpass";
-import { setState } from "../lib/store";
+import { setState, useStore } from "../lib/store";
+import { elevKey, fetchElevations } from "../lib/terrain";
+import { refreshShared } from "../lib/share";
 import { REGION, type SourceKind, type Trust } from "../data/region";
 import type { RiskLevel } from "../lib/risk";
 import { SourceSymbol } from "../components/Icons";
 
-const RISK_HEX: Record<RiskLevel, string> = { low: "#3f9c7f", elevated: "#e0a63a", high: "#d2402b" };
+const RISK_HEX: Record<RiskLevel, string> = { unknown: "#d9d6cc", low: "#3f9c7f", elevated: "#e0a63a", high: "#d2402b" };
 const INK = "#1B2340";
 const ISO = "#8a3fae";
 const NITRO = "#3a7d4f";
@@ -33,7 +35,11 @@ export default function MapPage() {
   const [params] = useSearchParams();
   const all = useAllSamples();
   const scores = useScores();
-  const ranked = useRankedSources();
+  const mode = useMode();
+  const { ranked, leadStability, distinct } = useSourceAnalysis();
+  const elev = useStore((s) => s.elev);
+  const sharedAt = useStore((s) => s.sharedAt);
+  const [shareState, setShareState] = useState<string | null>(null);
   const [layers, setLayers] = useState<Layers>({ samples: true, isolines: true, nitrate: false, sources: true, levels: false });
   const [trust, setTrust] = useState<Record<Trust, boolean>>({ resident: true, volunteer: true, lab: true });
   const [osm, setOsm] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -97,14 +103,14 @@ export default function MapPage() {
       const mk = L.circleMarker([s.lat, s.lon], {
         radius: s.mine ? 10 : 7,
         color: INK,
-        weight: s.trust === "lab" ? 3.5 : s.trust === "volunteer" ? 2 : 1.2,
-        dashArray: s.trust === "resident" ? "2 2" : undefined,
+        weight: s.trust === "lab" || s.confirmed ? 3.5 : s.trust === "volunteer" ? 2 : 1.2,
+        dashArray: s.trust === "resident" && !s.confirmed ? "2 2" : undefined,
         fillColor: RISK_HEX[r.level],
         fillOpacity: 0.95,
       });
       mk.bindPopup(
-        `<div class="pop"><h4>${esc(s.label)}</h4><span class="num">${s.date}</span> · ${esc(t(`trust.${s.trust}` as Key))}${s.mine ? "" : ` · ${esc(t("map.synthetic"))}`}
-        <dl class="num"><dt>${esc(t("pass.risk"))}</dt><dd>${r.score}/100</dd><dt>${esc(t("pass.particles"))}</dt><dd>${s.particlesPerL} шт/л</dd><dt>${esc(t("pass.nitrate"))}</dt><dd>${s.nitrate} мг/л</dd><dt>${esc(t("pass.depth"))}</dt><dd>${s.wellDepth} м</dd></dl>
+        `<div class="pop"><h4>${esc(s.label)}</h4><span class="num">${s.date}</span> · ${esc(t(`trust.${s.trust}` as Key))}${s.mode === "demo" ? ` · ${esc(t("map.synthetic"))}` : ""}${s.confirmed ? ` · ${esc(t(`confirmed.${s.confirmed}` as Key))}` : ""}
+        <dl class="num"><dt>${esc(t("pass.risk"))}</dt><dd>${r.score == null ? esc(t(`pass.level.${r.level}` as Key)) : `${r.score}/100`}</dd><dt>${esc(t("pass.particles"))}</dt><dd>${s.particlesPerL == null ? esc(t("complete.no")) : `${s.particlesPerL} шт/л`}</dd><dt>${esc(t("pass.nitrate"))}</dt><dd>${s.nitrate == null ? esc(t("complete.no")) : `${s.nitrate} мг/л`}</dd><dt>${esc(t("pass.depth"))}</dt><dd>${s.wellDepth == null ? esc(t("complete.unknown")) : `${s.wellDepth} м`}</dd></dl>
         <a href="#" data-to="/passport/${s.id}">${esc(t("map.open"))} →</a></div>`
       );
       mk.addTo(g);
@@ -123,7 +129,9 @@ export default function MapPage() {
     const lats = visible.map((s) => s.lat), lons = visible.map((s) => s.lon);
     const b = { south: Math.min(...lats) - 0.01, north: Math.max(...lats) + 0.01, west: Math.min(...lons) - 0.015, east: Math.max(...lons) + 0.015 };
     const draw = (g: L.LayerGroup, key: "particlesPerL" | "nitrate", levels: number[], color: string, dash?: string) => {
-      const grid = idwGrid(visible.map((s) => ({ lat: s.lat, lon: s.lon, value: s[key] })), b, 54, 72);
+      const pts = visible.filter((s) => s[key] != null).map((s) => ({ lat: s.lat, lon: s.lon, value: s[key]! }));
+      if (pts.length < 4) return; // nothing to interpolate honestly
+      const grid = idwGrid(pts, b, 54, 72);
       levels.forEach((lv, i) => {
         const segs = isoSegments(grid, lv).map(([p, q]) => [
           [p.lat, p.lon],
@@ -152,7 +160,7 @@ export default function MapPage() {
       L.marker([s.lat, s.lon], { icon, keyboard: true, title: s.name[lang] })
         .bindPopup(
           `<div class="pop"><h4>${esc(s.name[lang])}</h4>${esc(t(`kind.${s.kind}` as Key))}${s.live ? " · OSM" : ` · ${esc(t("map.synthetic"))}`}
-          <dl class="num"><dt>${esc(t("map.idx"))}</dt><dd>${r.index}</dd><dt>${esc(t("map.grad"))}</dt><dd>${Math.round(r.gradient * 100)}%</dd><dt>${esc(t("map.up"))}</dt><dd>${Math.round(r.upstream * 100)}%</dd><dt>${esc(t("map.prox"))}</dt><dd>${Math.round(r.proximity * 100)}%</dd></dl>
+          <dl class="num"><dt>${esc(t("map.idx"))}</dt><dd>${r.index ?? "—"}</dd><dt>${esc(t("conf.label"))}</dt><dd>${esc(t(`conf.${r.confidence}` as Key))}</dd><dt>${esc(t("map.grad"))}</dt><dd>${Math.round(r.gradient * 100)}%</dd><dt>${esc(t("map.up"))}</dt><dd>${r.upstream == null ? "—" : `${Math.round(r.upstream * 100)}%`}</dd><dt>${esc(t("map.prox"))}</dt><dd>${Math.round(r.proximity * 100)}%</dd></dl>
           <span>${esc(t("map.wells", { n: r.wells }))}</span></div>`
         )
         .addTo(g);
@@ -189,6 +197,27 @@ export default function MapPage() {
     });
   }, [layers]);
 
+  // Real mode: open where the real wells are, not in the demo suburb.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || params.get("focus")) return;
+    if (mode === "demo" || !all.length) m.setView([REGION.center.lat, REGION.center.lon], REGION.zoom);
+    else m.fitBounds(L.latLngBounds(all.map((s) => [s.lat, s.lon] as [number, number])).pad(0.3), { maxZoom: 14 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refit on mode change and when the number of wells changes
+  }, [mode, all.length]);
+
+  // Real mode: terrain heights for wells and sources (Copernicus DEM), once per point.
+  const heights = useRef(false);
+  useEffect(() => {
+    if (mode !== "real" || heights.current || !navigator.onLine) return;
+    const need = [...all, ...ranked.map((r) => r.source)].filter((p) => elev[elevKey(p)] == null);
+    if (!need.length || !ranked.length) return;
+    heights.current = true; // one attempt per visit: without heights the upslope part is simply left out
+    fetchElevations(need.slice(0, 300))
+      .then((h) => setState((s) => ({ elev: { ...s.elev, ...h } })))
+      .catch(() => {});
+  }, [mode, all, ranked, elev]);
+
   // ?focus=<id>
   useEffect(() => {
     const id = params.get("focus");
@@ -208,6 +237,7 @@ export default function MapPage() {
       const b = m.getBounds();
       const found = await fetchOsmSources({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() });
       setState({ liveSources: found.slice(0, 60) });
+      heights.current = false;
       setOsmN(found.length);
       setOsm("done");
     } catch {
@@ -235,6 +265,26 @@ export default function MapPage() {
           <p className="muted num" style={{ marginTop: 6 }}>
             {t("map.stats", { n: visible.length, h: highCount, m: mineCount })}
           </p>
+          <p className={`notice ${mode === "real" ? "ok" : ""}`} style={{ marginTop: 10 }}>
+            {t(mode === "real" ? (all.length ? "map.modeReal" : "map.emptyReal") : "map.modeDemo")}
+          </p>
+          {mode === "real" && (
+            <div className="row" style={{ marginTop: 10 }}>
+              <button
+                className="btn btn-sm"
+                onClick={async () => {
+                  setShareState("busy");
+                  setShareState(await refreshShared());
+                }}
+                disabled={shareState === "busy"}
+              >
+                {t("share.refresh")}
+              </button>
+              <span className="muted" role="status">
+                {shareState && shareState !== "busy" && shareState !== "ok" ? t(`share.${shareState}` as Key) : sharedAt ? t("share.updated", { d: new Date(sharedAt).toLocaleString() }) : ""}
+              </span>
+            </div>
+          )}
         </section>
         <section>
           <h3>{t("map.layers")}</h3>
@@ -266,9 +316,22 @@ export default function MapPage() {
             <span>0 · {t("pass.level.low")}</span>
             <span>60+ · {t("pass.level.high")}</span>
           </div>
+          <p className="muted" style={{ marginTop: 6 }}>
+            <span className="risk-dot" style={{ background: RISK_HEX.unknown }} /> {t("pass.level.unknown")}
+          </p>
         </section>
         <section>
           <h3>{t("map.sources")}</h3>
+          <p className="muted" style={{ marginBottom: 10 }}>
+            {t("map.hypo")}
+          </p>
+          {!ranked.length && <p className="muted">{t("map.noSources")}</p>}
+          {ranked.length > 0 && ranked[0].index == null && <p className="muted">{t("map.fewSamples")}</p>}
+          {ranked[0]?.index != null && (
+            <p className="muted num" style={{ marginBottom: 10 }}>
+              {t(distinct ? "map.distinct" : "map.notDistinct")} {leadStability != null && t("map.stability", { p: Math.round(leadStability * 100) })}
+            </p>
+          )}
           <ol className="rank" style={{ borderTopWidth: 1.5 }}>
             {ranked.slice(0, 8).map((r) => (
               <li
@@ -282,10 +345,16 @@ export default function MapPage() {
                 <SourceSymbol kind={r.source.kind} size={24} />
                 <span>{r.source.name[lang]}</span>
                 <strong className="num" style={{ textAlign: "right" }}>
-                  {r.index}
+                  {r.index ?? "—"}
                 </strong>
                 <span className="comp num">
-                  {t("map.grad")} {Math.round(r.gradient * 100)}% · {t("map.up")} {Math.round(r.upstream * 100)}% · {t("map.prox")} {Math.round(r.proximity * 100)}%
+                  <strong>
+                    {t("conf.label")}: {t(`conf.${r.confidence}` as Key)}
+                  </strong>{" "}
+                  · {t("map.samplesN", { n: r.wells })}
+                  {r.range && r.range[0] !== r.range[1] ? ` · ${t("map.range", { a: r.range[0], b: r.range[1] })}` : ""}
+                  <br />
+                  {t("map.grad")} {Math.round(r.gradient * 100)}% · {t("map.up")} {r.upstream == null ? "—" : `${Math.round(r.upstream * 100)}%`} · {t("map.prox")} {Math.round(r.proximity * 100)}%
                 </span>
               </li>
             ))}
@@ -293,9 +362,11 @@ export default function MapPage() {
           <p className="muted" style={{ marginTop: 10, fontSize: "0.78rem" }}>
             {t("map.formula")}
           </p>
-          <button className="btn btn-sm" style={{ marginTop: 14 }} onClick={loadOsm} disabled={osm === "loading"}>
-            {osm === "loading" ? t("map.osmLoading") : t("map.osm")}
-          </button>
+          {mode === "real" && (
+            <button className="btn btn-sm" style={{ marginTop: 14 }} onClick={loadOsm} disabled={osm === "loading"}>
+              {osm === "loading" ? t("map.osmLoading") : t("map.osm")}
+            </button>
+          )}
           {osm === "done" && <p className="muted" role="status">{t("map.osmDone", { n: osmN })}</p>}
           {osm === "error" && <p className="muted" role="alert">{t("map.osmErr")}</p>}
         </section>

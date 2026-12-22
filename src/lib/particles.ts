@@ -1,5 +1,8 @@
-// Particle counter for a Nile Red–stained filter photographed under blue / UV light.
-// Stained plastic fragments fluoresce orange-red; the filter background stays dark blue.
+// Visible-particle counter for a Nile Red–stained filter photographed under blue / UV light.
+// Stained particles glow orange-red; the filter background stays dark blue.
+// It counts glowing SPOTS. It cannot tell what they are made of: plastic, but also some
+// organic residue, textile fibres or filter defects can glow. Composition needs a lab
+// (µ-FTIR / Raman), so the result is a screening of visible contamination, not "microplastics".
 // Pipeline (all in the browser, no network):
 //   1. downscale to <= 900 px on the long side
 //   2. per-pixel "glow" score = red + 0.6·green − 0.9·blue  (orange vs. blue background)
@@ -99,6 +102,114 @@ export function countParticles(img: ImageData, threshold?: number, minArea = 3, 
     blobs.push({ x: e.sx / e.a, y: e.sy / e.a, area: e.a, r: Math.sqrt(e.a / Math.PI) });
   });
   return { count: blobs.length, blobs, threshold: t, width, height, rejected };
+}
+
+export type PhotoCheck = "sharp" | "light" | "background" | "scale";
+export type PhotoQuality = {
+  checks: Record<PhotoCheck, boolean>;
+  grade: "good" | "fair" | "poor";
+  /** share of the frame width taken by the filter, 0..1 */
+  extent: number;
+  /** filter width in pixels of the analysed image */
+  extentPx: number;
+};
+
+/** Is this photo good enough to count on? Focus, exposure, dark background and filter size. */
+export function photoQuality(img: ImageData): PhotoQuality {
+  const { data, width: w, height: h } = img;
+  const n = w * h;
+  const lum = new Float32Array(n);
+  const hist = new Array<number>(256).fill(0);
+  let clipped = 0;
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    const v = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    lum[p] = v;
+    hist[v | 0]++;
+    if (data[i] > 250 && data[i + 1] > 250 && data[i + 2] > 250) clipped++;
+  }
+  const quantile = (q: number) => {
+    let acc = 0;
+    for (let t = 0; t < 256; t++) if ((acc += hist[t]) >= q * n) return t;
+    return 255;
+  };
+  const median = quantile(0.5);
+  const top = quantile(0.999);
+  const range = top - median;
+
+  // Focus: brightness change per pixel on the strongest edges, relative to the image's own range.
+  const grad = new Array<number>(512).fill(0);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      grad[Math.min(511, Math.hypot(lum[p + 1] - lum[p - 1], lum[p + w] - lum[p - w])) | 0]++;
+    }
+  }
+  let left = Math.max(20, n * 0.002), sum = 0, cnt = 0;
+  for (let g = 511; g >= 0 && left > 0; g--) {
+    const k = Math.min(left, grad[g]);
+    sum += k * g;
+    cnt += k;
+    left -= k;
+  }
+  const edge = cnt && range > 0 ? sum / cnt / 2 / range : 0;
+
+  // Filter extent: columns that contain a visible amount of non-black pixels.
+  let x0 = w, x1 = -1;
+  for (let x = 0; x < w; x++) {
+    let lit = 0;
+    for (let y = 0; y < h; y++) if (lum[y * w + x] > 14) lit++;
+    if (lit > h * 0.08) {
+      if (x < x0) x0 = x;
+      x1 = x;
+    }
+  }
+  const extentPx = Math.max(0, x1 - x0 + 1);
+  const extent = extentPx / w;
+
+  const checks = {
+    sharp: edge > 0.09,
+    light: range > 40 && clipped / n < 0.02,
+    background: median < 110,
+    scale: extent > 0.45 && Math.min(w, h) >= 400,
+  };
+  const bad = Object.values(checks).filter((ok) => !ok).length;
+  return { checks, extent, extentPx, grade: bad === 0 ? "good" : bad === 1 ? "fair" : "poor" };
+}
+
+export type Point = { x: number; y: number };
+export type Edits = { removed: Point[]; added: Point[] };
+export const NO_EDITS: Edits = { removed: [], added: [] };
+
+const reach = (b: Blob) => Math.max(8, b.r * 2);
+const hits = (b: Blob, p: Point) => Math.hypot(b.x - p.x, b.y - p.y) <= reach(b);
+
+export const isRemoved = (b: Blob, e: Edits) => e.removed.some((p) => hits(b, p));
+
+/** One tap: on a counted spot → remove it, on a removed one → restore, on empty space → add. */
+export function toggleAt(r: CountResult, e: Edits, p: Point): Edits {
+  const near = e.added.findIndex((a) => Math.hypot(a.x - p.x, a.y - p.y) <= 12);
+  if (near >= 0) return { ...e, added: e.added.filter((_, i) => i !== near) };
+  const blob = r.blobs.filter((b) => hits(b, p)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+  if (!blob) return { ...e, added: [...e.added, p] };
+  if (isRemoved(blob, e)) return { ...e, removed: e.removed.filter((q) => !hits(blob, q)) };
+  return { ...e, removed: [...e.removed, { x: blob.x, y: blob.y }] };
+}
+
+export function correctedCount(r: CountResult, e: Edits) {
+  const removed = r.blobs.filter((b) => isRemoved(b, e)).length;
+  return { auto: r.count, removed, added: e.added.length, count: r.count - removed + e.added.length };
+}
+
+/**
+ * Automatic count against manual markup over all photos the user reviewed by eye.
+ * precision = share of found spots the person agreed with; recall = share of real spots found.
+ */
+export function agreement(photos: { auto: number; removed: number; added: number; reviewed: boolean }[]) {
+  const rev = photos.filter((p) => p.reviewed);
+  const tp = rev.reduce((s, p) => s + p.auto - p.removed, 0);
+  const auto = rev.reduce((s, p) => s + p.auto, 0);
+  const real = tp + rev.reduce((s, p) => s + p.added, 0);
+  return { photos: rev.length, precision: auto ? tp / auto : null, recall: real ? tp / real : null };
 }
 
 /** Load a File / URL into downscaled ImageData. */
