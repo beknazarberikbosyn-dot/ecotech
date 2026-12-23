@@ -2066,3 +2066,20 @@ table.data th.r {
     animation: none;
   }
 }
+
+@media (max-width: 440px) {
+  .wrap, .sheet, .stack, .field, .wiz-body, .page-head, .hero, .pass-grid, .steps li,
+  .wrap > *, .sheet > *, .stack > *, .hero > *, .wiz-body > *, .pass-grid > * {
+    min-width:0;
+    overflow-wrap:anywhere;
+  }
+  .wrap { max-width:100%; }
+  .topbar-in,.ribbon-in,.footer-in,.block-title,.page-head,.row,.steps {flex-wrap:wrap}
+  .topbar-in { gap:6px; }
+  .brand-sheet {display:none}
+  .wrap .btn,.wrap .chip,.wrap .num,.wrap label,.wrap .lbl {white-space:normal; max-width:100%; min-width:0}
+  .wrap :is(input,select,textarea,canvas,svg) { min-width:0; max-width:100% }
+  .pass-grid, .wiz-body, .two, .hero {grid-template-columns:minmax(0,1fr)}
+  .sheet-pad {padding:14px}
+  .wrap h1 {font-size:clamp(1.7rem,8vw,2.2rem)}
+}
