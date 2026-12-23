@@ -52,10 +52,10 @@ export function Landing() {
               {t("hero.lead")}
             </p>
             <div className="hero-actions">
-              <Link to="/check" className="btn btn-primary">
+              <Link viewTransition to="/check" className="btn btn-primary">
                 {t("hero.cta")} <IconArrow />
               </Link>
-              <Link to="/map" className="btn">
+              <Link viewTransition to="/map" className="btn">
                 <IconMap /> {t("hero.cta2")}
               </Link>
             </div>
@@ -66,11 +66,11 @@ export function Landing() {
             <figcaption>
               <div className="xsec-caption" aria-live="polite">
                 {selected && selRisk ? (
-                  <span className="row" style={{ gap: 12 }}>
+                  <span key={selected.id} className="row" style={{ gap: 12 }}>
                     <Stamp level={selRisk.level} />
                     <span>
                       <strong>{selected.label}</strong> · <span className="num">{selected.particlesPerL}</span> шт/л · NO₃{" "}
-                      <span className="num">{selected.nitrate}</span> · <Link to={`/passport/${selected.id}`}>{t("map.open")}</Link>
+                      <span className="num">{selected.nitrate}</span> · <Link viewTransition to={`/passport/${selected.id}`}>{t("map.open")}</Link>
                     </span>
                   </span>
                 ) : (
@@ -145,7 +145,7 @@ export function Landing() {
             <h2 id="demo-h">{t("demo.title")}</h2>
             <p className="lede">{t("demo.lead")}</p>
             <div className="hero-actions" style={{ marginTop: 28 }}>
-              <Link to="/check" className="btn">
+              <Link viewTransition to="/check" className="btn">
                 {t("hero.cta")} <IconArrow />
               </Link>
             </div>
@@ -182,12 +182,12 @@ export function Landing() {
               {t("map.formula")}
             </p>
             <div className="hero-actions" style={{ marginTop: 24 }}>
-              <Link to="/map" className="btn btn-primary">
+              <Link viewTransition to="/map" className="btn btn-primary">
                 <IconMap /> {t("hero.cta2")}
               </Link>
             </div>
           </div>
-          <Link to="/map" className="teaser-map" aria-label={t("hero.cta2")}>
+          <Link viewTransition to="/map" className="teaser-map" aria-label={t("hero.cta2")}>
             <MiniMap mode="demo" />
           </Link>
         </div>
@@ -216,10 +216,10 @@ export function Landing() {
             <p className="lede">{t("close.lead")}</p>
           </div>
           <div className="hero-actions" style={{ justifyContent: "flex-start" }}>
-            <Link to="/check" className="btn btn-primary">
+            <Link viewTransition to="/check" className="btn btn-primary">
               {t("hero.cta")} <IconArrow />
             </Link>
-            <Link to="/appeal" className="btn">
+            <Link viewTransition to="/appeal" className="btn">
               {t("nav.appeal")}
             </Link>
           </div>

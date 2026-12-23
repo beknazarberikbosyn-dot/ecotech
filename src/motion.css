@@ -1,0 +1,48 @@
+/* Route snapshots and a mount fallback for history and older browsers. */
+@keyframes arrive {
+  from { clip-path: inset(0 0 12%); opacity: .65; }
+}
+@keyframes settle {
+  from { opacity: .62; transform: translateY(5px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation-duration: 140ms; }
+  ::view-transition-new(root) { animation: arrive 230ms ease-out; }
+  main > :first-child { animation: arrive 200ms ease-out; }
+  :root:active-view-transition main > :first-child { animation: none; }
+
+  @supports (animation-timeline: view()) {
+    .honest-grid, .factors, .well-list, .costs {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 25%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* The four patterned bands precede the existing contour plot. */
+@keyframes survey { from { clip-path: inset(0 100% 0 0); } }
+@keyframes trace { from { stroke-dashoffset: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .xsec > path[fill^="url"] { animation: survey 410ms var(--ease-out) backwards; }
+  .xsec > path:nth-of-type(2) { animation-delay: 60ms; }
+  .xsec > path:nth-of-type(3) { animation-delay: 120ms; }
+  .xsec > path:nth-of-type(4) { animation-delay: 180ms; }
+  .xsec > path[stroke="var(--aquifer)"] { animation: survey 640ms ease-out; }
+  .well-hit { animation: settle 270ms 210ms backwards; }
+  .xsec-caption > .row, .pop, .letter { animation: settle 190ms ease-out; }
+  .water-trace { stroke-dasharray: 1; animation: trace 740ms ease-out; }
+  .fbar i, .cost-bar i { animation: survey 480ms ease-out; transition: width 260ms; }
+  .chip:active { translate: 0 1px; }
+}
+.well-hit[aria-pressed="true"] .well-tag-box { stroke: var(--aquifer-deep); stroke-width: 3; }
+@media (hover: hover) and (pointer: fine) {
+  .well-hit[role="button"]:hover .well-tag-box { stroke-width: 3; }
+  .map-side button:hover, .chip:hover, .input:hover { border-color: var(--aquifer); }
+  .map-canvas path.leaflet-interactive:hover { stroke-width: 5; }
+}

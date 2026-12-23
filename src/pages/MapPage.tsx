@@ -119,6 +119,9 @@ export default function MapPage() {
         <dl class="num"><dt>${esc(t("pass.risk"))}</dt><dd>${r.score == null ? esc(t(`pass.level.${r.level}` as Key)) : `${r.score}/100`}</dd><dt>${esc(t("pass.particles"))}</dt><dd>${s.particlesPerL == null ? esc(t("complete.no")) : `${s.particlesPerL} шт/л`}</dd><dt>${esc(t("pass.nitrate"))}</dt><dd>${s.nitrate == null ? esc(t("complete.no")) : `${s.nitrate} мг/л`}</dd><dt>${esc(t("pass.depth"))}</dt><dd>${s.wellDepth == null ? esc(t("complete.unknown")) : `${s.wellDepth} м`}</dd></dl>
         <a href="#" data-to="/passport/${s.id}">${esc(t("map.open"))} →</a></div>`
       );
+      const radius = mk.getRadius();
+      mk.on("popupopen", () => mk.setRadius(radius + 4).bringToFront());
+      mk.on("popupclose", () => mk.setRadius(radius));
       mk.addTo(g);
       markers.current.set(s.id, mk);
     }

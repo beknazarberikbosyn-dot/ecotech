@@ -23,7 +23,7 @@ export function LevelChart({ levels, label }: { levels: LevelReading[]; label: s
         </g>
       ))}
       <path d={`${d}L${x(levels.length - 1)},${H - Bm}L${x(0)},${H - Bm}Z`} fill="var(--aquifer)" opacity="0.12" />
-      <path d={d} fill="none" stroke="var(--aquifer)" strokeWidth="2.4" strokeLinejoin="round" />
+      <path className="water-trace" pathLength="1" d={d} fill="none" stroke="var(--aquifer)" strokeWidth="2.4" strokeLinejoin="round" />
       {levels.map((l, i) => (
         <g key={l.month}>
           <circle cx={x(i)} cy={y(l.depthToWater)} r="3.2" fill="var(--paper)" stroke="var(--aquifer)" strokeWidth="1.8" />

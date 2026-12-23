@@ -50,7 +50,7 @@ export function Layout() {
       </a>
       <header className="topbar">
         <div className="topbar-in">
-          <Link to="/" className="brand" aria-label="Tamshy">
+          <Link viewTransition to="/" className="brand" aria-label="Tamshy">
             <BrandMark className="brand-mark" />
             <span className="brand-name">Tamshy</span>
             <span className="brand-sheet">
@@ -66,10 +66,10 @@ export function Layout() {
             <span className="visually-hidden">{t("nav.menu")}</span>
           </button>
           <nav id="nav" className={`nav ${open ? "open" : ""}`} aria-label="Tamshy">
-            <NavLink to="/check">{t("nav.check")}</NavLink>
-            <NavLink to="/map">{t("nav.map")}</NavLink>
-            <NavLink to="/wells">{t("nav.wells")}</NavLink>
-            <NavLink to="/appeal">{t("nav.appeal")}</NavLink>
+            <NavLink viewTransition to="/check">{t("nav.check")}</NavLink>
+            <NavLink viewTransition to="/map">{t("nav.map")}</NavLink>
+            <NavLink viewTransition to="/wells">{t("nav.wells")}</NavLink>
+            <NavLink viewTransition to="/appeal">{t("nav.appeal")}</NavLink>
           </nav>
           <div className="lang" role="group" aria-label={t("shell.lang")}>
             {LANGS.map((l) => (
@@ -93,7 +93,7 @@ export function Layout() {
       <footer className="footer">
         <div className="footer-in">
           <span>{t("shell.footer")}</span>
-          <Link to="/review">{t("review.title")}</Link>
+          <Link viewTransition to="/review">{t("review.title")}</Link>
           <span className="num">Tamshy · EcoTech · 2026</span>
         </div>
       </footer>
