@@ -135,6 +135,10 @@ export function Passport() {
                 </div>
               </div>
             </div>
+            <p className="muted">
+              {{ru:"Вес учтённых факторов",kk:"Ескерілген факторлардың салмағы",en:"Assessed factor weight"}[lang]}: {risk.factors.reduce((n,f)=>n+(f.assessed ? f.max : 0),0)}/100.{" "}
+              {{ru:"Сравнивайте в истории отдельные замеры. Состав факторов и соседних проб меняет индекс.",kk:"Тарихтағы жеке өлшемдерді салыстырыңыз. Индекс факторлар мен көрші сынамаларға тәуелді.",en:"Compare individual readings in history. Available factors and neighbouring samples affect the index."}[lang]}
+            </p>
             {risk.alerts.map((a) => (
               <div key={a.key} className="notice" role="alert" style={{ marginTop: 14 }}>
                 <IconWarn />

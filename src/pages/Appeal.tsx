@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useT, type Key, type Lang } from "../i18n";
 import { useAllSamples, useMode, useScores, useSourceAnalysis } from "../lib/data";
+import { zones } from "../lib/zones";
 import { distKm, type LatLon } from "../lib/geo";
 import { buildFacts, draftLetter, median, readiness, THRESHOLD } from "../lib/appeal";
 import { setState, useStore, type AppealStatus } from "../lib/store";
@@ -23,20 +24,13 @@ export function Appeal() {
   const wells = useStore((s) => s.wells);
   const records = useStore((s) => s.appeals);
 
-  // Default centre: centroid of high-risk wells; or the well the user came from.
-  const defaultCenter: LatLon = useMemo(() => {
-    const lat = Number(params.get("lat"));
-    const lon = Number(params.get("lon"));
-    if (lat && lon) return { lat, lon };
-    const high = all.filter((s) => scores.get(s.id)?.level === "high");
-    if (!high.length) {
-      const own = wells.find((w) => w.mode === mode);
-      return own ? { lat: own.lat, lon: own.lon } : REGION.center;
-    }
-    return { lat: high.reduce((a, s) => a + s.lat, 0) / high.length, lon: high.reduce((a, s) => a + s.lon, 0) / high.length };
-  }, [all, scores, params, wells, mode]);
-
   const [radius, setRadius] = useState(2);
+  const [selected, select] = useState("");
+  const groups = useMemo(() => zones(readiness(all, scores).high, radius), [all, scores, radius]);
+  const lat = Number(params.get("lat")), lon = Number(params.get("lon"));
+  const pin = params.has("lat") && params.has("lon") && Number.isFinite(lat) && Number.isFinite(lon);
+  const defaultCenter = groups.find(g => g.center.id === selected)?.center ??
+    (pin ? {lat, lon} : groups[0]?.center ?? wells.find(w => w.mode === mode) ?? REGION.center);
   const [place, setPlace] = useState("");
   const [to, setTo] = useState("");
   const [from, setFrom] = useState("");
@@ -53,14 +47,18 @@ export function Appeal() {
   const { high, ready, demo } = state;
   const area = `${mode === "demo" ? REGION.title[letterLang] : place.trim() || t("appeal.placeEmpty")} (${defaultCenter.lat.toFixed(3)}, ${defaultCenter.lon.toFixed(3)})`;
 
+  const revision = useRef(0);
   // A letter belongs to the data it was written from.
   useEffect(() => {
+    revision.current++;
+    setBusy(false);
     setText("");
     setFiled(false);
-  }, [mode, radius]);
+  }, [mode, radius, defaultCenter.lat, defaultCenter.lon, letterLang, from, to, place, all, scores]);
 
   async function generate(kind: "draft" | "final") {
     if (kind === "final" && !ready) return;
+    const version = ++revision.current;
     setBusy(true);
     setFiled(false);
     setStatus(kind);
@@ -77,6 +75,7 @@ export function Appeal() {
       kindName: (s) => t(`kind.${s.kind}` as Key),
     });
     const r = await draftLetter(facts);
+    if (revision.current !== version) return;
     setText(r.text);
     setAi(r.ai);
     setBusy(false);
@@ -118,6 +117,13 @@ export function Appeal() {
                 {defaultCenter.lat.toFixed(4)}, {defaultCenter.lon.toFixed(4)}
               </span>
             </h2>
+            {groups.length > 0 && <label>
+              {{ru:"Зоны высокого риска · число колодцев",kk:"Қауіпті аймақтар · құдық саны",en:"High-risk areas · well count"}[lang]}
+              <select value={groups.some(g=>g.center.id===selected) ? selected : ""} onChange={e=>select(e.target.value)} style={{maxWidth:"100%"}}>
+                <option value="">{pin ? "📍" : "Auto"}</option>
+                {groups.map(g=><option key={g.center.id} value={g.center.id}>{g.center.label} · {g.count}</option>)}
+              </select>
+            </label>}
             <div className="range" style={{ maxWidth: 420 }}>
               <div className="range-row">
                 <label htmlFor="rad">{t("appeal.radius")}</label>
