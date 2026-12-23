@@ -1,3 +1,4 @@
+import { distKm } from "../lib/geo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import L from "leaflet";
@@ -50,7 +51,12 @@ export default function MapPage() {
   const groups = useRef<Record<keyof Layers, L.LayerGroup> | null>(null);
   const markers = useRef(new Map<string, L.CircleMarker>());
 
-  const visible = useMemo(() => all.filter((s) => trust[s.trust]), [all, trust]);
+  const [since, setSince] = useState("");
+  const visible = useMemo(() => all.filter((s) => trust[s.trust] && (!since || s.date >= since)), [all, trust, since]);
+  // Prefer an existing sampling site with few neighbours, breaking ties by age.
+  const sparse = useMemo(() => visible.map(site => ({
+    site, nearby: visible.filter(other => other.id !== site.id && distKm(site, other) <= 3).length
+  })).sort((a,b)=>a.nearby-b.nearby || a.site.date.localeCompare(b.site.date))[0], [visible]);
   const highCount = visible.filter((s) => scores.get(s.id)?.level === "high").length;
   const mineCount = all.filter((s) => s.mine).length;
 
@@ -298,6 +304,14 @@ export default function MapPage() {
           </div>
         </section>
         <section>
+          <label>{{ru:"Показывать замеры с",kk:"Өлшемдердің бастапқы күні",en:"Show readings since"}[lang]}
+            <input type="date" value={since} onChange={e=>setSince(e.target.value)}/>
+          </label>
+          {since && <button className="chip" onClick={()=>setSince("")}>{{ru:"Все даты",kk:"Барлық күндер",en:"All dates"}[lang]}</button>}
+          {sparse && sparse.nearby < 5 && <p>
+            {{ru:"Где нужны ещё пробы? Видимых соседей в 3 км",kk:"Қосымша сынама қажет аймақ. 3 км ішіндегі көршілер",en:"Sampling gap · visible neighbours within 3 km"}[lang]}: {sparse.nearby}{" "}
+            <button type="button" className="chip" onClick={()=>map.current?.setView([sparse.site.lat,sparse.site.lon],14)}>{sparse.site.label}</button>
+          </p>}
           <h3>{t("map.trustFilter")}</h3>
           <div className="chips">
             {(["resident", "volunteer", "lab"] as Trust[]).map((tr) => (

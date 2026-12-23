@@ -135,6 +135,10 @@ export function Passport() {
                 </div>
               </div>
             </div>
+            <p className="muted">
+              {{ru:"Вес учтённых факторов",kk:"Ескерілген факторлардың салмағы",en:"Assessed factor weight"}[lang]}: {risk.factors.reduce((n,f)=>n+(f.assessed ? f.max : 0),0)}/100.{" "}
+              {{ru:"Сравнивайте в истории отдельные замеры. Состав факторов и соседних проб меняет индекс.",kk:"Тарихтағы жеке өлшемдерді салыстырыңыз. Индекс факторлар мен көрші сынамаларға тәуелді.",en:"Compare individual readings in history. Available factors and neighbouring samples affect the index."}[lang]}
+            </p>
             {risk.alerts.map((a) => (
               <div key={a.key} className="notice" role="alert" style={{ marginTop: 14 }}>
                 <IconWarn />
@@ -262,14 +266,14 @@ export function Passport() {
                   <tbody>
                     {[...w.history, w].map((m, i, a) => (
                       <tr key={i}>
-                        <td className="num">{m.date}</td>
+                        <td className="num">{m.date} · {t(`trust.${m.trust}` as Key)}</td>
                         {(["particlesPerL", "nitrate", "hardness", "ph"] as const).map((k) => {
                           const before = a[i - 1]?.[k];
                           const v = m[k];
                           return (
                             <td key={k} className="r">
                               {v ?? "—"}
-                              {v != null && before != null && v !== before && <span className="muted"> {v > before ? "↑" : "↓"}</span>}
+                              {v != null && before != null && v !== before && <span className="muted"> Δ {v > before ? "+" : ""}{Number((v-before).toFixed(3))}</span>}
                             </td>
                           );
                         })}
@@ -280,6 +284,7 @@ export function Passport() {
               </div>
               <p className="muted" style={{ marginTop: 8 }}>
                 {t("pass.historyNote")}
+                {" " }{{ru:"Δ — разница с предыдущим замером в тех же единицах. Пометка лаборатории указывает источник записи и сама по себе не подтверждает результат.",kk:"Δ — алдыңғы өлшемнен айырма. Зертхана белгісі дереккөзді көрсетеді, нәтиженің расталғанын білдірмейді.",en:"Δ is the change from the prior reading in the same units. A lab source label alone does not verify a result."}[lang]}
               </p>
             </section>
           )}
