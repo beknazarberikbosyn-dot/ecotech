@@ -14,6 +14,17 @@ import { Stamp } from "../components/Stamp";
 import { IconFilter, IconFlask, IconLetter, IconMap, IconPrint, IconTrash, IconCheck, IconWarn } from "../components/Icons";
 import type { Factor } from "../lib/risk";
 
+import { followUp } from "../lib/followUp";
+import { MIN_NEIGHBOURS } from "../lib/risk";
+
+const actions = {
+  lab: { ru: "Приоритет — лабораторная проверка. До уточнения используйте проверенный источник питьевой воды.", kk: "Алдымен зертханада тексертіңіз. Нәтиже шыққанша тексерілген ауыз су көзін пайдаланыңыз.", en: "Prioritize lab testing. Use a verified drinking water source until results are clear." },
+  nitrate: { ru: "Измерьте нитраты в мг/л. Фото фильтра их не показывает.", kk: "Нитраттарды мг/л өлшеңіз. Сүзгі суретінен олар көрінбейді.", en: "Measure nitrate in mg/L. A filter photo cannot show it." },
+  photo: { ru: "Добавьте подсчёт видимых частиц на литр. Их состав определяет лаборатория.", kk: "Бір литрдегі көрінетін бөлшектер санын қосыңыз. Құрамын зертхана анықтайды.", en: "Add a visible particle count per litre. Composition requires lab testing." },
+  nearby: { ru: "Для сравнения частиц нужны соседние пробы в радиусе 10 км. Не хватает", kk: "Бөлшектерді салыстыру үшін 10 км ішіндегі көрші сынамалар қажет. Жетіспейді", en: "Particle comparison requires nearby samples within 10 km. Still needed" },
+  repeat: { ru: "Повторите замер в тех же условиях и сравните отдельные показатели в истории.", kk: "Өлшемді сол жағдайда қайталап, тарихтағы жеке көрсеткіштерді салыстырыңыз.", en: "Repeat under the same conditions and compare individual readings in the history." },
+};
+
 export function Passport() {
   const { id = "" } = useParams();
   const { t, lang } = useT();
@@ -147,6 +158,15 @@ export function Passport() {
             ))}
             {risk.score == null && <p style={{ marginTop: 14, fontWeight: 650 }}>{t(risk.level === "high" ? "pass.noIndexHigh" : "pass.noIndex")}</p>}
             <Completeness readings={w} />
+            <section style={{ marginTop: 18 }}>
+              <h3>{{ru:"Что проверить дальше", kk:"Келесі тексеріс", en:"What to check next"}[lang]}</h3>
+              <ol>
+                {followUp(risk).map(step => (
+                  <li key={step}>{actions[step][lang]}{step === "nearby" && `: ${MIN_NEIGHBOURS - risk.neighbours}`}</li>
+                ))}
+              </ol>
+              <p className="muted">{{ru:"Индекс не подтверждает пригодность воды для питья.", kk:"Индекс судың ішуге жарамдылығын растамайды.", en:"The index cannot certify drinking water safety."}[lang]}</p>
+            </section>
             <h3 style={{ margin: "26px 0 6px", fontSize: "1rem" }}>{t("pass.why")}</h3>
             <ul className="factors">
               {risk.factors.map((f) => (
