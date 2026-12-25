@@ -1,0 +1,36 @@
+/* Atlas margins and survey grid. */
+.hero-copy { gap:18px; }
+.hero .cartouche { max-width:none; background:var(--paper); }
+.hero h1 { font-size:clamp(2.4rem,4.1vw,4.6rem); letter-spacing:-.05em; line-height:1.01; text-wrap:balance; max-width:none; }
+.hero .lede { font-size:clamp(1rem,1.4vw,1.25rem); line-height:1.5; }
+.hero .hero-actions { margin:0; }
+.hero-section { justify-content:center; background-size:100% 100%; }
+.hero-section .xsec-caption { padding:14px 20px; background:var(--paper); }
+.hero .well-tag-box { fill: #fff; stroke-width:2px; }
+.hero .well-hit[aria-pressed=true] .well-tag-box { fill:#ffedb1; }
+.page-head { border-bottom:2px solid var(--ink); padding-bottom:22px; }
+.page-head h1 { letter-spacing:-.045em; }
+.map-side, .teaser-map { border-top:4px solid var(--aquifer-deep); }
+@media (min-width:901px) {
+  .hero-grid { grid-template-columns:minmax(0,46fr) minmax(0,54fr); min-height:0; }
+  .hero-copy { padding-block:clamp(38px,5vw,88px); }
+  .hero-copy .btn { padding-inline:15px; }
+}
+@media (max-width:900px) {
+  .hero-copy { padding-block:24px; gap:14px; }
+  .hero-copy .cartouche { display:none; }
+  .hero .hero-actions .btn { font-size:.9rem; padding-inline:10px; }
+  .hero .hero-actions { gap:8px; }
+  .hero-section svg.xsec { max-height:560px; }
+}
+
+.steps .dot { font-weight:800; }
+.steps li[aria-current="step"] .dot { color:var(--ink); background:#ffcf65; border-color:transparent; }
+.sheet:has(.wiz-body) { border-top:5px solid var(--aquifer); }
+.wiz-body .input { background-color:#fff; color:#10213c; }
+.wiz-body .notice { display:grid; grid-template-columns:auto minmax(0,1fr) auto; }
+@media(max-width:740px) {
+  .wiz-body .notice { grid-template-columns:auto minmax(0,1fr); }
+  .wiz-body .mode-switch { grid-column:1/-1; justify-self:start; max-width:100%; }
+  .page-head { padding-bottom:14px; margin-bottom:14px; }
+}

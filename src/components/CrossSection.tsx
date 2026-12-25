@@ -100,6 +100,26 @@ export function CrossSection({
         <line key={i} x1={i * 100} y1="0" x2={i * 100} y2={H} stroke="var(--line)" strokeWidth="0.6" />
       ))}
 
+      {onSelect && (
+        <g aria-hidden="true" pointerEvents="none">
+          <circle cx="642" cy="110" r="59" fill="#efbd54" />
+          <path fill="#c2deda" d="M0 132L102 88l92 53 64-23 99 21 89-45 115 47 82-25 69 19 88-40V310H0Z" />
+          <path fill="#88b6af" d="M0 168Q114 111 220 162T450 159T650 172L800 138V300H0Z" />
+          <path fill="#508a88" d="M0 188Q100 161 262 195T526 196Q636 158 800 203V300H0Z" />
+          {[215, 233, 244, 392, 412, 436, 556, 569, 735, 755, 769].map((x, i) => (
+            <g key={x} transform={`translate(${x} ${surface(x)}) scale(${0.65 + i % 3 * 0.18})`}>
+              <path d="M0 0v-42" stroke="var(--ink)" strokeWidth="3" />
+              <path d="M0 -66L-11 -34h5l-9 20H15L6 -34h5Z" fill="#174d52" />
+            </g>
+          ))}
+          <g stroke="var(--ink)" strokeWidth="2" transform="translate(599 190)">
+            <path d="M0 54V14L18 0l18 14v40Z" fill="var(--paper)" />
+            <path d="M18 0h36l18 14H36Z" fill="#e8af4b" />
+            <path d="M36 14h36v40H36Z" fill="#bad8d5" />
+            <path d="M13 54V29h10v25M48 24h12v10H48Z" fill="var(--ink)" />
+          </g>
+        </g>
+      )}
       {/* strata */}
       <path d={band(surface, soilBottom)} fill="url(#pat-soil)" />
       <path d={band(soilBottom, loamBottom)} fill="url(#pat-loam)" />

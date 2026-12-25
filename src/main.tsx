@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import "./styles.css";
 import { App } from "./App";
 import "./motion.css";
+import "./identity.css";
 
 const router = createBrowserRouter(
   [{ path: "*", element: <App /> }],
