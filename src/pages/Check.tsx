@@ -14,7 +14,9 @@ import { remeasure, upsertWell, useStore } from "../lib/store";
 import type { Sample, Trust } from "../data/region";
 import type { LatLon } from "../lib/geo";
 
+import { Probe, Readout } from "../components/Probe";
 type Draft = {
+  probe?: import("../lib/probe").Batch;
   name: string;
   pos: LatLon | null;
   depth: number | null; // null = the owner does not know
@@ -61,7 +63,7 @@ export function Check() {
 
   // A synthetic photo can never become part of a real measurement, even if the mode was switched midway.
   useEffect(() => {
-    setD((x) => ({ ...x, photo: null }));
+    setD((x) => ({ ...x, photo: null, probe: undefined, ph: x.probe ? null : x.ph }));
   }, [mode]);
 
   // Skipped readings stay null: "not measured" is not the same as "zero" or "normal".
@@ -78,6 +80,7 @@ export function Check() {
       lat: d.pos!.lat,
       lon: d.pos!.lon,
       ...readings,
+      probe: d.probe,
       photo: d.photo ? { auto: d.photo.auto, removed: d.photo.removed, added: d.photo.added, reviewed: d.photo.reviewed, grade: d.photo.grade } : undefined,
       wellDepth: d.depth,
       trust: d.trust,
@@ -209,6 +212,8 @@ export function Check() {
               <p className="lede" style={{ marginTop: 0 }}>
                 {t("strips.lead")}
               </p>
+              <Probe key={mode} apply={probe=>set({probe,ph:probe.ph})} />
+              {d.probe && <Readout value={d.probe} />}
               {STRIPS.map((s) => {
                 const cur = d[s.key];
                 const lim = s.key === "nitrate" ? `${LIMITS.nitrate}` : s.key === "hardness" ? `${LIMITS.hardness}` : "6–9";
@@ -224,7 +229,7 @@ export function Check() {
                       {s.steps.map((st) => {
                         const over = s.key === "nitrate" ? st.value > LIMITS.nitrate : s.key === "hardness" ? st.value > LIMITS.hardness : st.value < 6 || st.value > 9;
                         return (
-                          <button key={st.value} type="button" className={`swatch ${over ? "over" : ""}`} aria-pressed={cur === st.value} onClick={() => set({ [s.key]: cur === st.value ? null : st.value } as Partial<Draft>)}>
+                          <button key={st.value} type="button" className={`swatch ${over ? "over" : ""}`} aria-pressed={cur === st.value} onClick={() => set({ ...(s.key === "ph" ? {probe:undefined} : {}), [s.key]: cur === st.value ? null : st.value } as Partial<Draft>)}>
                             <i style={{ background: st.color }} />
                             <span className="num">{st.value}</span>
                           </button>

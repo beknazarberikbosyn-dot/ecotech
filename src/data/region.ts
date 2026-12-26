@@ -26,7 +26,7 @@ export type Readings = {
   ph: number | null;
 };
 
-export type Measurement = Readings & { date: string; trust: Trust };
+export type Measurement = Readings & { probe?: import("../lib/probe").Batch; date: string; trust: Trust };
 
 /** Which data set a sample belongs to. The two are never mixed in any calculation. */
 export type Mode = "demo" | "real";
@@ -50,6 +50,7 @@ export type Sample = LatLon &
     date: string; // ISO
     levels: LevelReading[];
     history?: Measurement[]; // earlier measurements of the SAME well, oldest first
+    probe?: import("../lib/probe").Batch;
     photo?: PhotoMeta;
     mine?: boolean; // created on this device
     share?: { id: string; key: string; at: string }; // published to the common map

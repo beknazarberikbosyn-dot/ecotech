@@ -6,7 +6,9 @@ import { removeWell, setState, upsertWell, useStore } from "../lib/store";
 import { recommendFilters, yearlyCost, fmtTenge } from "../lib/actions";
 import { distKm } from "../lib/geo";
 import { agreement } from "../lib/particles";
-import { publishWell, unpublishWell, type ShareResult } from "../lib/share";
+import { PassportCode } from "../components/PassportCode";
+import { Readout } from "../components/Probe";
+import { refreshShared, publishWell, unpublishWell, type ShareResult } from "../lib/share";
 import { Completeness } from "../components/Completeness";
 import { CrossSection } from "../components/CrossSection";
 import { LevelChart } from "../components/LevelChart";
@@ -32,7 +34,8 @@ export function Passport() {
   const wells = useStore((s) => s.wells);
   const prices = useStore((s) => s.prices);
   const shared = useStore((s) => s.shared);
-  const w = findSample(id, wells, shared);
+  const w = findSample(id, wells, shared) ?? wells.find(item=>item.share?.id===id);
+  useEffect(()=>{ if (!w && navigator.onLine) void refreshShared(); },[id,!!w]);
   // The passport always uses the data set its well belongs to, whatever the switch says.
   const mode = w?.mode ?? "demo";
   const all = useAllSamples(mode);
@@ -42,7 +45,7 @@ export function Passport() {
   useEffect(() => {
     if (w) setState((s) => (s.mode === w.mode ? {} : { mode: w.mode }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another passport is opened
-  }, [id]);
+  }, [id,w?.mode]);
   const risk = w ? scores.get(w.id) : undefined;
   const [newLevel, setNewLevel] = useState("");
 
@@ -158,6 +161,8 @@ export function Passport() {
             ))}
             {risk.score == null && <p style={{ marginTop: 14, fontWeight: 650 }}>{t(risk.level === "high" ? "pass.noIndexHigh" : "pass.noIndex")}</p>}
             <Completeness readings={w} />
+            {w.probe && <Readout value={w.probe} />}
+            {w.share ? <PassportCode id={w.share.id}/> : !w.mine && <PassportCode id={w.id}/>}
             <section style={{ marginTop: 18 }}>
               <h3>{{ru:"Что проверить дальше", kk:"Келесі тексеріс", en:"What to check next"}[lang]}</h3>
               <ol>
@@ -281,6 +286,8 @@ export function Passport() {
                       <th className="r">NO₃</th>
                       <th className="r">{t("pass.hardness")}</th>
                       <th className="r">pH</th>
+                      <th className="r">°C</th>
+                      <th className="r">EC · µS/cm</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -297,6 +304,8 @@ export function Passport() {
                             </td>
                           );
                         })}
+                        <td className="r">{m.probe?.temp ?? "—"}</td>
+                        <td className="r">{m.probe?.ec ?? "—"}</td>
                       </tr>
                     ))}
                   </tbody>

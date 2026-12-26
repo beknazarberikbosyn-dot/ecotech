@@ -141,6 +141,7 @@ export function remeasure(old: Sample, next: Sample): Sample {
     nitrate: old.nitrate,
     hardness: old.hardness,
     ph: old.ph,
+    probe: old.probe,
   };
   const levels = [...old.levels.filter((l) => !next.levels.some((n) => n.month === l.month)), ...next.levels].sort((a, b) => a.month.localeCompare(b.month));
   return { ...next, id: old.id, mode: old.mode, share: old.share, levels, history: [...(old.history ?? []), prev] };
